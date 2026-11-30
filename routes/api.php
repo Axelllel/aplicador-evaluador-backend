@@ -15,6 +15,7 @@ use App\Http\Controllers\Api\TeacherAnalyticsController;
 use App\Http\Controllers\Api\TeacherBillingController;
 use App\Http\Controllers\Api\TeacherEvaluationController;
 use App\Http\Controllers\Api\TeacherExamController;
+use App\Http\Controllers\Api\TeacherExamGenerationController;
 use App\Http\Controllers\Api\TeacherExamPublishController;
 use App\Http\Controllers\Api\TeacherExamSectionController;
 use App\Http\Controllers\Api\TeacherGroupController;
@@ -101,7 +102,13 @@ Route::middleware(VerifySupabaseToken::class)->group(function () {
     Route::get('/v1/teacher/payments', [TeacherBillingController::class, 'payments']);
 });
 
+Route::middleware([VerifySupabaseToken::class.':short', 'throttle:30,1,exam-generation-status'])->group(function () {
+    Route::get('/v1/teacher/exams/{examenId}/generation', [TeacherExamGenerationController::class, 'show'])->whereNumber('examenId');
+    Route::post('/v1/teacher/exams/{examenId}/generation/cancel', [TeacherExamGenerationController::class, 'cancel'])->whereNumber('examenId');
+});
+
 Route::middleware([VerifySupabaseToken::class.':short', 'throttle:6,1'])->group(function () {
+    Route::post('/v1/teacher/exams/{examenId}/generation/next', [TeacherExamGenerationController::class, 'next'])->whereNumber('examenId');
     Route::post('/v1/teacher/ai/questions', [TeacherAiController::class, 'questions']);
     Route::post('/v1/teacher/ai/answers/{respuestaId}', [TeacherAiController::class, 'grade'])->whereNumber('respuestaId');
 });

@@ -15,6 +15,7 @@ declare(strict_types=1);
 namespace App\Http\Requests;
 
 use App\Support\ReglasExamen;
+use App\Support\ReglasGeneracionExamen;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -48,7 +49,7 @@ class ExamenRequest extends FormRequest
             'escala' => ['required', Rule::in(['0-10', '0-100'])],
             'plataforma_permitida' => ['required', Rule::in(['web', 'movil', 'ambas'])],
             'resultado_visible' => ['required', Rule::in(['final', 'aproximado', 'oculto'])],
-        ];
+        ] + ReglasGeneracionExamen::rules();
     }
 
     /**
@@ -67,6 +68,7 @@ class ExamenRequest extends FormRequest
     public function datosParaLaApi(): array
     {
         $datos = $this->validated();
+        ReglasGeneracionExamen::validarTotal($datos);
         $datos['grupo_id'] = (int) $datos['grupo_id'];
         $zona = ReglasExamen::zonaDelDocente();
         $datos['nombre'] = trim($datos['nombre']);

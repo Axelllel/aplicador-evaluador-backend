@@ -52,7 +52,7 @@ class PanelController extends Controller
             $gruposActivos = $grupos->where('activo', true);
             $alumnosDelGrupoMayor = $gruposActivos->max(fn (array $grupo): int => $this->consultas->alumnosDelGrupo((int) $grupo['id']));
 
-            $resumen = $this->planes->resumen($vigente['plan'], $gruposActivos->count(), $preguntas->count(), (int) $alumnosDelGrupoMayor);
+            $resumen = $this->planes->resumen($vigente['plan'], $gruposActivos->count(), $preguntas->filter(fn (array $pregunta): bool => ($pregunta['propia'] ?? true) === true)->count(), (int) $alumnosDelGrupoMayor);
         }
 
         return view('teacher.dashboard', [

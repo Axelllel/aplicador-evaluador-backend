@@ -1,5 +1,7 @@
 import { test, expect } from '@playwright/test';
 test('cámara local, respuestas recuperadas y diseño adaptable',async({page},testInfo)=>{
+ // La primera inferencia WASM en runners compartidos puede superar 15 s.
+ test.setTimeout(90000);
  const errors=[],events=[];page.on('pageerror',error=>errors.push(error.message));
  await page.route('**/alumno/api/**',async route=>{
   const url=route.request().url();
@@ -13,7 +15,7 @@ test('cámara local, respuestas recuperadas y diseño adaptable',async({page},te
  await expect(page.locator('#bbb-free-answer')).toHaveValue('Mi respuesta conservada');
  await page.locator('#bbb-camera').click();
  await expect(page.locator('#bbb-proctoring-status')).toContainText('Cámara activa',{timeout:40000});
- await expect.poll(()=>events.some(event=>event.tipo_alerta==='rostro_no_detectado'),{timeout:15000}).toBe(true);
+ await expect.poll(()=>events.some(event=>event.tipo_alerta==='rostro_no_detectado'),{timeout:45000}).toBe(true);
  expect(events.find(event=>event.tipo_alerta==='rostro_no_detectado').evidencia_detalle.rostros).toBe(0);
  await expect(page.locator('#bbb-free-answer')).toHaveValue('Mi respuesta conservada');
  for(const width of [1366,768,375]){

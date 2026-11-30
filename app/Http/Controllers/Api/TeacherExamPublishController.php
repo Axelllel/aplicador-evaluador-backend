@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Publicacion controlada de examenes, de acuerdo al Manual BD v5.3.
@@ -48,6 +49,10 @@ class TeacherExamPublishController extends Controller
                     'data' => ['id' => $examenId, 'publicado' => true],
                     'message' => 'El examen ya estaba publicado.',
                 ], 200);
+            }
+
+            if (Schema::hasTable('generacion_examen_ia') && DB::table('generacion_examen_ia')->where('examen_id', $examenId)->whereIn('estado', ['pendiente', 'procesando', 'fallido'])->exists()) {
+                return response()->json(['message' => 'Completa la generación con IA o elige continuar manualmente antes de publicar.'], 409);
             }
 
             if ($automatica && DB::table('intento_examen')->where('examen_id', $examenId)->exists()) {
@@ -116,9 +121,9 @@ class TeacherExamPublishController extends Controller
                 }
 
                 foreach ($delApartado as $pregunta) {
-                    if ($pregunta->docente_id !== $docenteId || $pregunta->tipo !== $apartado->tipo) {
+                    if ($pregunta->tipo !== $apartado->tipo) {
                         return response()->json([
-                            'message' => 'Hay preguntas ajenas o de un tipo incorrecto.',
+                            'message' => 'Hay preguntas de un tipo incorrecto.',
                         ], 422);
                     }
 

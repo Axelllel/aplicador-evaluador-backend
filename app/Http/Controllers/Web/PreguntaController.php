@@ -98,7 +98,7 @@ class PreguntaController extends Controller
     {
         $fila = $this->consultas->preguntas()->firstWhere('id', $pregunta);
 
-        if ($fila === null) {
+        if ($fila === null || ($fila['propia'] ?? true) === false) {
             abort(404);
         }
 

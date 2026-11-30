@@ -14,7 +14,7 @@ declare(strict_types=1);
 
 return [
     'titulo' => 'Exámenes',
-    'descripcion' => 'Crea exámenes en borrador, agrega preguntas y publícalos cuando estén completos.',
+    'descripcion' => 'Describe tu evaluación, genera sus preguntas con IA y revisa el borrador antes de publicarlo.',
 
     'nuevo' => [
         'encabezado' => 'Nuevo examen',

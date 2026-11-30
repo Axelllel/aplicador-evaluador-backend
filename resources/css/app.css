@@ -564,3 +564,17 @@
 }
 .tp-dark .air-datepicker { --adp-accent-color: #60a5fa; --adp-day-name-color: #60a5fa; --adp-btn-color: #60a5fa; --adp-btn-color-hover: #93c5fd; --adp-cell-background-color-selected: #3b82f6; }
 .air-datepicker-cell.-disabled- { opacity: .35; }
+
+/* Composición con IA: utiliza la paleta y tipografía existentes. */
+.tp-prerequisite { display:flex; align-items:center; flex-wrap:wrap; gap:1rem; padding:1.5rem; border:1px solid var(--color-borde); border-radius:1rem; background:var(--color-superficie); }
+.tp-prerequisite > div { flex:1 1 20rem; }
+.tp-prerequisite h2 { font-size:1.25rem; font-weight:600; }
+.tp-prerequisite p { margin-top:.375rem; }
+.tp-ai-mode-grid { display:grid; gap:1rem; grid-template-columns:repeat(auto-fit,minmax(min(100%,20rem),1fr)); }
+.tp-ai-mode { display:flex; align-items:flex-start; gap:.75rem; padding:1rem; border:1px solid var(--color-borde); border-radius:.75rem; cursor:pointer; }
+.tp-ai-mode:has(input:checked) { border-color:var(--color-acento); box-shadow:0 0 0 1px var(--color-acento); }
+.tp-ai-mode input { margin-top:.3rem; accent-color:var(--color-acento); }
+.tp-ai-mode span { min-width:0; }
+.tp-ai-mode small { display:block; margin-top:.375rem; font-weight:400; }
+.tp-ai-progress { width:100%; height:1rem; accent-color:var(--color-acento); }
+[data-ai-exam-fields][hidden], [data-ai-progress-pause][hidden], [data-ai-progress-review][hidden] { display:none; }

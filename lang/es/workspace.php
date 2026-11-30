@@ -14,7 +14,7 @@ declare(strict_types=1);
 return [
     'clear' => 'Limpiar filtros',
     'bank' => [
-        'context' => 'Tu biblioteca de recursos para evaluar',
+        'context' => 'Biblioteca compartida de recursos para evaluar',
         'summary' => 'Resumen del banco de preguntas',
         'total' => 'Preguntas disponibles',
         'current_view' => 'En esta vista del banco',
@@ -22,7 +22,7 @@ return [
         'formats_hint' => 'Distintas formas de demostrar lo aprendido',
         'reusable' => 'Crea una vez. Evalúa mejor.',
         'reusable_hint' => 'Organiza tus preguntas y utilízalas en los exámenes de tus grupos.',
-        'library' => 'TU BIBLIOTECA',
+        'library' => 'BANCO COMPARTIDO',
         'list_hint' => 'Encuentra una pregunta y consulta su contenido antes de usarla.',
         'search' => 'Buscar pregunta',
         'search_hint' => 'Escribe una palabra del enunciado…',
@@ -77,8 +77,8 @@ return [
     'exams' => [
         'context' => 'Prepara, organiza y publica tus evaluaciones',
         'workflow' => 'Etapas de preparación de un examen',
-        'step_one' => 'Configura el examen',
-        'step_two' => 'Agrega las preguntas',
+        'step_one' => 'Describe tu examen',
+        'step_two' => 'Genera con IA',
         'step_three' => 'Revisa y publica',
         'identify' => 'Define tu evaluación',
         'identify_hint' => 'Asigna un nombre reconocible y el grupo que la presentará.',
@@ -86,7 +86,7 @@ return [
         'schedule_hint' => 'Tus estudiantes podrán comenzar dentro de este periodo.',
         'settings' => 'Opciones de aplicación y resultados',
         'settings_hint' => 'Orden de preguntas, escala, plataforma y publicación de calificaciones.',
-        'draft_hint' => 'Primero se guarda como borrador. Después podrás agregar las preguntas.',
+        'draft_hint' => 'Se guarda como borrador: revisa las preguntas, tiempos y ponderaciones antes de publicar.',
         'create' => 'Crear borrador y continuar',
         'manage' => 'Administrar',
         'add_section' => 'Agregar apartado',

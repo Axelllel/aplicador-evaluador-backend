@@ -52,7 +52,7 @@ class AiDatabaseTest extends TestCase
             $this->admin->exec(str_replace('CREATE EXTENSION IF NOT EXISTS pgcrypto;', '', file_get_contents(base_path('supabase/migrations/20261025191750_estructura_base_datos.sql'))));
             foreach (['20261025194447_seguridad_roles.sql', '20261026213000_restringir_acceso_directo.sql',
                 '20261026214000_rls_docente_grupo_pregunta.sql', '20261026214500_rls_fase2_tablas_restantes.sql',
-                '20261030010000_flujo_examen_evaluacion.sql', '20261120130000_asistencia_ia_groq.sql', '20261123010000_control_tiempo_intentos.sql', '20261123030000_calificacion_en_segundo_plano.sql', '20261123050000_revocacion_sesiones_docente.sql', '20261124010000_calificacion_relacion_columnas.sql'] as $file) {
+                '20261030010000_flujo_examen_evaluacion.sql', '20261120130000_asistencia_ia_groq.sql', '20261123010000_control_tiempo_intentos.sql', '20261123030000_calificacion_en_segundo_plano.sql', '20261123050000_revocacion_sesiones_docente.sql', '20261124010000_calificacion_relacion_columnas.sql', '20261130010000_banco_compartido_examen_ia.sql'] as $file) {
                 $sql = file_get_contents(base_path('supabase/migrations/'.$file));
                 if ($file === '20261025194447_seguridad_roles.sql' && $this->admin->query("SELECT 1 FROM pg_roles WHERE rolname='laravel_app'")->fetchColumn()) {
                     $sql = str_replace('CREATE ROLE laravel_app', 'ALTER ROLE laravel_app', $sql);
@@ -324,6 +324,140 @@ INSERT INTO public.respuesta_alumno(id,intento_id,examen_pregunta_id,respuesta_t
         $this->patchJson('/api/v1/teacher/attempts/1/grades', ['respuestas' => [['id' => 1, 'calificacion' => 85]]])->assertNotFound();
         $this->assertNull($this->admin->query('SELECT calificacion_final FROM public.respuesta_alumno WHERE id=1')->fetchColumn());
         $this->assertSame(0, (int) $this->admin->query('SELECT count(*) FROM public.historial_calificacion')->fetchColumn());
+    }
+
+    public function test_banco_comun_permite_reutilizar_sin_exponer_grupos_y_bloquea_la_edicion_del_autor_si_otro_docente_ya_la_usa(): void
+    {
+        $this->admin->exec("INSERT INTO public.pregunta(id,docente_id,tipo,enunciado,respuesta_modelo) VALUES(9,'".self::TEACHER."','abierta','Pregunta común nueva','Referencia común');
+INSERT INTO public.grupo(id,docente_id,materia,folio_codigo) VALUES(2,'".self::OTHER."','Privado','OTRO-FOLIO');
+INSERT INTO public.examen(id,grupo_id,nombre,fecha_apertura,fecha_cierre,orden,escala,plataforma_permitida) VALUES(2,2,'Compartido',now()+interval '1 hour',now()+interval '1 day','fijo','0-10','ambas');
+SELECT setval(pg_get_serial_sequence('public.apartado','id'),10); SELECT setval(pg_get_serial_sequence('public.examen_pregunta','id'),10);");
+        $this->provider(self::OTHER);
+        $this->getJson('/api/v1/teacher/questions')->assertOk()->assertJsonPath('data.0.id', 9)->assertJsonPath('data.0.propia', false);
+        $this->getJson('/api/v1/teacher/groups')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', 2);
+        $this->putJson('/api/v1/teacher/questions/9', ['tipo' => 'abierta', 'enunciado' => 'Alterado'])->assertNotFound();
+        $this->deleteJson('/api/v1/teacher/questions/9')->assertNotFound();
+        $this->postJson('/api/v1/teacher/exams/2/questions', ['pregunta_id' => 9, 'tiempo_segundos' => 60, 'ponderacion' => 100])->assertCreated();
+        $this->postJson('/api/v1/teacher/exams/2/publish', ['composicion_automatica' => true])->assertOk();
+        $this->assertSame('Referencia común', $this->admin->query('SELECT respuesta_modelo_snapshot FROM public.examen_pregunta WHERE pregunta_id=9')->fetchColumn());
+        $this->provider();
+        $this->getJson('/api/v1/teacher/questions')->assertOk()->assertJsonPath('data.0.en_uso', true)->assertJsonPath('data.0.propia', true);
+        $this->putJson('/api/v1/teacher/questions/9', ['tipo' => 'abierta', 'enunciado' => 'Alterado'])->assertConflict();
+        $this->deleteJson('/api/v1/teacher/questions/9')->assertConflict();
+        $this->admin->exec("SELECT set_config('app.docente_id','".self::TEACHER."',false); SET ROLE laravel_app");
+        $this->expectState('P2101', fn () => $this->admin->exec("UPDATE public.pregunta SET enunciado='Cambio directo' WHERE id=9"));
+        $this->assertSame(0, (int) $this->admin->query('SELECT count(*) FROM public.examen WHERE id=2')->fetchColumn());
+    }
+
+    public function test_un_cambio_de_tipo_entre_lectura_y_asignacion_no_deja_un_examen_inconsistente(): void
+    {
+        $id = $this->crearBorradorIa();
+        $this->admin->exec("INSERT INTO public.pregunta(id,docente_id,tipo,enunciado,respuesta_modelo,opciones) VALUES(99,'".self::OTHER."','opcion_multiple','Pregunta de otro autor','Dos','[\"Uno\",\"Dos\"]')");
+        $cambiada = false;
+        DB::listen(function ($consulta) use (&$cambiada): void {
+            if (! $cambiada && str_starts_with($consulta->sql, 'select') && str_contains($consulta->sql, 'from "pregunta"') && in_array(99, $consulta->bindings)) {
+                $cambiada = true;
+                $this->admin->exec("UPDATE public.pregunta SET tipo='abierta' WHERE id=99");
+            }
+        });
+        $this->postJson('/api/v1/teacher/exams/'.$id.'/questions', ['pregunta_id' => 99, 'tiempo_segundos' => 60, 'ponderacion' => 100])
+            ->assertUnprocessable()->assertJsonValidationErrors('pregunta_id');
+        $this->assertTrue($cambiada);
+        $this->assertSame(0, (int) $this->admin->query('SELECT count(*) FROM public.apartado WHERE examen_id='.$id)->fetchColumn());
+    }
+
+    public function test_ia_crea_examen_de_tres_tipos_en_el_banco_y_suma_cien_sin_publicar_ni_repetir_llamadas(): void
+    {
+        $id = $this->crearBorradorIa(['opcion_multiple' => 1, 'relacion_columnas' => 1, 'abierta' => 1, 'programacion' => 0]);
+        $this->getJson('/api/v1/teacher/exams/'.$id.'/generation')->assertOk()->assertJsonPath('data.total', 3)->assertJsonPath('data.creadas', 0);
+        $this->postJson('/api/v1/teacher/exams/'.$id.'/publish', ['composicion_automatica' => true])->assertConflict();
+        $this->provider(output: $this->questionsOutput());
+        $this->postJson('/api/v1/teacher/exams/'.$id.'/generation/next')->assertOk()->assertJsonPath('data.creadas', 1);
+        $this->provider(output: ['preguntas' => [['enunciado' => 'Relaciona los conceptos de historia.', 'opciones' => [], 'respuesta_modelo' => '',
+            'pares' => [['izquierda' => 'Inicio', 'derecha' => '1939'], ['izquierda' => 'Fin', 'derecha' => '1945']]]]]);
+        $this->postJson('/api/v1/teacher/exams/'.$id.'/generation/next')->assertOk()->assertJsonPath('data.creadas', 2);
+        $this->provider(output: ['preguntas' => [['enunciado' => 'Explica las causas del conflicto.', 'opciones' => [], 'pares' => [], 'respuesta_modelo' => 'Causas económicas y políticas.']]]);
+        $this->postJson('/api/v1/teacher/exams/'.$id.'/generation/next')->assertOk()->assertJsonPath('data.estado', 'completo');
+        $this->postJson('/api/v1/teacher/exams/'.$id.'/generation/next')->assertOk()->assertJsonPath('data.creadas', 3);
+        $this->assertGroqCalls(1);
+        $this->assertSame(4, (int) $this->admin->query('SELECT count(*) FROM public.pregunta')->fetchColumn());
+        $this->assertEquals(100, $this->admin->query('SELECT sum(ep.ponderacion) FROM public.examen_pregunta ep JOIN public.apartado a ON a.id=ep.apartado_id WHERE a.examen_id='.$id)->fetchColumn());
+        $this->assertFalse($this->admin->query('SELECT publicado FROM public.examen WHERE id='.$id)->fetchColumn());
+        $this->postJson('/api/v1/teacher/exams/'.$id.'/publish', ['composicion_automatica' => true])->assertOk();
+        $this->provider(self::OTHER);
+        $this->getJson('/api/v1/teacher/exams/'.$id.'/generation')->assertNotFound();
+        $this->getJson('/api/v1/teacher/questions')->assertOk()->assertJsonCount(4, 'data')->assertJsonPath('data.0.opciones', null);
+    }
+
+    public function test_generacion_de_veintiuna_preguntas_se_reanuda_y_no_pierde_el_bloque_anterior_si_groq_falla(): void
+    {
+        $id = $this->crearBorradorIa(['opcion_multiple' => 21, 'relacion_columnas' => 0, 'abierta' => 0, 'programacion' => 0]);
+        $output = ['preguntas' => array_map(fn ($i): array => ['enunciado' => '¿Cuál es el resultado del ejercicio número '.$i.'?', 'respuesta_modelo' => 'Dos', 'opciones' => ['Uno', 'Dos'], 'pares' => []], range(1, 20))];
+        $this->provider(output: $output);
+        $this->postJson('/api/v1/teacher/exams/'.$id.'/generation/next')->assertOk()->assertJsonPath('data.creadas', 20);
+        Http::swap(new Factory);
+        Http::fake(['auth.example.test/*' => Http::response(['id' => self::TEACHER]), 'api.groq.com/*' => Http::response([], 429)]);
+        $this->postJson('/api/v1/teacher/exams/'.$id.'/generation/next')->assertStatus(429);
+        $this->getJson('/api/v1/teacher/exams/'.$id.'/generation')->assertOk()->assertJsonPath('data.creadas', 20)->assertJsonPath('data.estado', 'fallido');
+        $this->provider(output: $this->questionsOutput());
+        $this->postJson('/api/v1/teacher/exams/'.$id.'/generation/next')->assertOk()->assertJsonPath('data.creadas', 21)->assertJsonPath('data.estado', 'completo');
+        $this->assertEquals(100, $this->admin->query('SELECT sum(ep.ponderacion) FROM public.examen_pregunta ep JOIN public.apartado a ON a.id=ep.apartado_id WHERE a.examen_id='.$id)->fetchColumn());
+    }
+
+    public function test_genera_solo_con_grupo_propio_y_plan_con_cupo_antes_de_consumir_ia(): void
+    {
+        $datos = $this->datosExamenIa();
+        $this->postJson('/api/v1/teacher/exams', array_replace($datos, ['grupo_id' => 999]))->assertNotFound();
+        $datos['composicion']['opcion_multiple'] = 100;
+        $this->postJson('/api/v1/teacher/exams', $datos)->assertStatus(402);
+        $datos['composicion']['opcion_multiple'] = 201;
+        $this->postJson('/api/v1/teacher/exams', $datos)->assertUnprocessable();
+        $this->assertSame(1, (int) $this->admin->query('SELECT count(*) FROM public.examen')->fetchColumn());
+        $this->assertGroqCalls(0);
+    }
+
+    public function test_cancelar_evita_insertar_un_bloque_en_curso_y_permite_completar_manual(): void
+    {
+        $id = $this->crearBorradorIa();
+        $this->provider(output: $this->questionsOutput(), during: function () use ($id): void {
+            $this->admin->exec("UPDATE public.generacion_examen_ia SET reserva=NULL,estado='cancelado' WHERE examen_id=".$id);
+        });
+        $this->postJson('/api/v1/teacher/exams/'.$id.'/generation/next')->assertConflict();
+        $this->assertSame(1, (int) $this->admin->query('SELECT count(*) FROM public.pregunta')->fetchColumn());
+        $this->postJson('/api/v1/teacher/exams/'.$id.'/generation/next')->assertConflict();
+        $this->postJson('/api/v1/teacher/exams/'.$id.'/generation/cancel')->assertOk();
+        $this->postJson('/api/v1/teacher/exams/'.$id.'/questions', ['pregunta_id' => 1, 'tiempo_segundos' => 60, 'ponderacion' => 100])->assertCreated();
+        $this->postJson('/api/v1/teacher/exams/'.$id.'/publish', ['composicion_automatica' => true])->assertOk();
+    }
+
+    public function test_preguntas_duplicadas_de_ia_no_se_guardan_y_el_borrador_sigue_disponible(): void
+    {
+        $id = $this->crearBorradorIa(['opcion_multiple' => 2, 'relacion_columnas' => 0, 'abierta' => 0, 'programacion' => 0]);
+        $question = $this->questionsOutput()['preguntas'][0];
+        $this->provider(output: ['preguntas' => [$question, $question]]);
+        $this->postJson('/api/v1/teacher/exams/'.$id.'/generation/next')->assertStatus(502);
+        $this->assertSame(1, (int) $this->admin->query('SELECT count(*) FROM public.pregunta')->fetchColumn());
+    }
+
+    private function datosExamenIa(): array
+    {
+        return ['grupo_id' => 1, 'nombre' => 'IA borrador', 'fecha_apertura' => now()->addHour()->toIso8601String(), 'fecha_cierre' => now()->addDay()->toIso8601String(),
+            'orden' => 'fijo', 'escala' => '0-10', 'plataforma_permitida' => 'ambas', 'resultado_visible' => 'oculto', 'modo' => 'ia',
+            'tema' => 'Historia universal', 'nivel' => 'basico', 'tiempo_segundos' => 90, 'instrucciones' => 'Nivel secundaria.',
+            'composicion' => ['opcion_multiple' => 1, 'relacion_columnas' => 0, 'abierta' => 0, 'programacion' => 0]];
+    }
+
+    private function crearBorradorIa(?array $composicion = null): int
+    {
+        foreach (['examen', 'pregunta', 'apartado', 'examen_pregunta'] as $table) {
+            $this->admin->exec("SELECT setval(pg_get_serial_sequence('public.$table','id'), (SELECT coalesce(max(id),1) FROM public.$table))");
+        }
+        $datos = $this->datosExamenIa();
+        if ($composicion !== null) {
+            $datos['composicion'] = $composicion;
+        }
+
+        return (int) $this->postJson('/api/v1/teacher/exams', $datos)->assertCreated()->assertJsonPath('data.generacion_ia', true)->json('data.id');
     }
 
     private function provider(string $teacher = self::TEACHER, ?array $output = null, ?callable $during = null): void

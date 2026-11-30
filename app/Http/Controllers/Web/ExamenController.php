@@ -21,6 +21,7 @@ use App\Services\ConsultasPanelService;
 use App\Services\ExamenesPanelService;
 use App\Services\PaginadorPanel;
 use App\Services\PanelApiService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -63,16 +64,20 @@ class ExamenController extends Controller
         $respuesta = $this->api->post('/teacher/exams', $solicitud->datosParaLaApi());
 
         $destino = $respuesta->exitosa()
-            ? redirect()->route('panel.examenes.apartados', ['examen' => (int) $respuesta->dato('id')])
+            ? redirect()->route($respuesta->dato('generacion_ia') ? 'panel.examenes.generacion' : 'panel.examenes.apartados', ['examen' => (int) $respuesta->dato('id')])
             : redirect()->route('panel.examenes');
 
         $redireccion = $this->redirigirSegunRespuesta(
             $respuesta,
             $destino,
-            __('mensajes.exito.examen_creado'),
+            $respuesta->dato('generacion_ia') ? 'Borrador creado. Prepararemos las preguntas con IA antes de revisarlo y publicarlo.' : __('mensajes.exito.examen_creado'),
             null,
             __('mensajes.error.examen_no_guardado'),
         );
+
+        if (! $respuesta->exitosa() && ($solicitud->validated('modo') === 'ia')) {
+            $redireccion->with('error', $respuesta->mensajeDeApi() ?? __('mensajes.error.examen_no_guardado'));
+        }
 
         // Con error se regresa al formulario, no al inicio de la página.
         // «alta_fallida» marca que el aviso pertenece al formulario de alta y no a Publicar o Eliminar.
@@ -93,6 +98,32 @@ class ExamenController extends Controller
             null,
             __('mensajes.error.examen_no_publicado'),
         );
+    }
+
+    public function generacion(int $examen): View|RedirectResponse
+    {
+        $respuesta = $this->api->get('/teacher/exams/'.$examen.'/generation');
+        if (! $respuesta->exitosa()) {
+            return redirect()->route('panel.examenes')->with('error', $respuesta->mensajeDeApi() ?? 'No se pudo consultar el progreso.');
+        }
+
+        return view('examenes.generacion', ['examen' => $examen, 'progreso' => $respuesta->datos()]);
+    }
+
+    public function generarSiguiente(int $examen): JsonResponse
+    {
+        $respuesta = $this->api->post('/teacher/exams/'.$examen.'/generation/next');
+
+        return response()->json($respuesta->cuerpo, $respuesta->estado ?: 503)->header('Cache-Control', 'no-store');
+    }
+
+    public function continuarManual(int $examen): RedirectResponse
+    {
+        $respuesta = $this->api->post('/teacher/exams/'.$examen.'/generation/cancel');
+
+        return $respuesta->exitosa()
+            ? redirect()->route('panel.examenes.apartados', ['examen' => $examen])->with('exito', 'Puedes continuar con las preguntas guardadas en tu borrador.')
+            : redirect()->route('panel.examenes.generacion', ['examen' => $examen])->with('error', $respuesta->mensajeDeApi() ?? 'No se pudo detener la generación.');
     }
 
     public function eliminar(int $examen): RedirectResponse

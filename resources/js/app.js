@@ -19,3 +19,5 @@ import './admin-ui';
 import './review-batch';
 
 import './password-recovery';
+
+import './ai-exam';
