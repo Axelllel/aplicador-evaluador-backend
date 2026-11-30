@@ -133,14 +133,14 @@ class AutomaticExamCompositionTest extends TestCase
         $this->assertDatabaseHas('apartado', ['tipo' => 'abierta', 'cantidad_preguntas' => 1]);
     }
 
-    public function test_duplicate_and_foreign_questions_do_not_modify_the_composition(): void
+    public function test_duplicates_are_rejected_and_shared_questions_can_be_reused(): void
     {
         $this->postJson(self::ADD, $this->question(1, 50))->assertCreated();
         $this->postJson(self::ADD, $this->question(1, 50))->assertConflict();
         DB::table('pregunta')->where('id', 2)->update(['docente_id' => self::OTHER]);
-        $this->postJson(self::ADD, $this->question(2, 50))->assertNotFound();
-        $this->assertDatabaseCount('examen_pregunta', 1);
-        $this->assertDatabaseCount('apartado', 1);
+        $this->postJson(self::ADD, $this->question(2, 50))->assertCreated();
+        $this->assertDatabaseCount('examen_pregunta', 2);
+        $this->assertDatabaseCount('apartado', 2);
     }
 
     public function test_foreign_exams_published_exams_attempts_and_inactive_groups_are_protected(): void

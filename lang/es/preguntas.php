@@ -14,7 +14,7 @@ declare(strict_types=1);
 
 return [
     'titulo' => 'Banco de preguntas',
-    'descripcion' => 'Guarda tus preguntas para reutilizarlas en tus exámenes.',
+    'descripcion' => 'Consulta las preguntas de todos los docentes y comparte las que crees para futuras evaluaciones.',
 
     'tipos' => [
         'opcion_multiple' => 'Opción múltiple',

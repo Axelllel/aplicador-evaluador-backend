@@ -58,6 +58,7 @@ class ExamenesPanelService
 
             return [
                 'id' => (int) $examen['id'],
+                'generacion_ia' => $examen['generacion_ia'] ?? null,
                 'nombre' => (string) $examen['nombre'],
                 'grupo' => (string) ($materias[$examen['grupo_id']] ?? '—'),
                 'estado' => $estado,

@@ -48,7 +48,7 @@
                             @elseif ($accion === 'publicar' && isset($examen['id']))
                                 <x-accion-tabla accion="publicar" :contexto="$examen['nombre']" data-modal-abrir="confirmar-publicar-examen-{{ $examen['id'] }}" />
                             @elseif ($accion === 'abrir' && isset($examen['id']))
-                                <x-boton variante="secundario" icono="folder-open" :title="__('acciones.abrir')" aria-label="{{ __('acciones.abrir') }}: {{ $examen['nombre'] }}" :href="route('panel.examenes.apartados', ['examen' => $examen['id']])">{{ __('workspace.exams.manage') }}</x-boton>
+                                <x-boton variante="secundario" icono="folder-open" :title="__('acciones.abrir')" aria-label="{{ __('acciones.abrir') }}: {{ $examen['nombre'] }}" :href="route(in_array($examen['generacion_ia'] ?? null, ['pendiente', 'procesando', 'fallido']) ? 'panel.examenes.generacion' : 'panel.examenes.apartados', ['examen' => $examen['id']])">{{ __('workspace.exams.manage') }}</x-boton>
                             @elseif ($accion === 'resultados' && isset($examen['id']))
                                 <x-accion-tabla accion="resultados" :href="route('panel.resultados', ['examen' => $examen['id']])" :contexto="$examen['nombre']" />
                             @elseif ($accion === 'estadisticas' && isset($examen['id']))

@@ -9,20 +9,15 @@
     Modificado: 19/11/2026 · Axel Rebollo Zeferino · Mejora de espacios de trabajo y editor estructurado
 --}}
 <x-layouts.panel :titulo="__('examenes.titulo')" :descripcion="__('examenes.descripcion')">
-    <div class="tp-workspace-toolbar"><div class="tp-context"><span class="tp-context-icon"><x-icon name="document-text" /></span><span>{{ __('workspace.exams.context') }}</span></div><x-boton href="#nuevo-examen" icono="plus">{{ __('examenes.nuevo.encabezado') }}</x-boton></div>
+    <div class="tp-workspace-toolbar"><div class="tp-context"><span class="tp-context-icon"><x-icon name="document-text" /></span><span>{{ __('workspace.exams.context') }}</span></div>@if ($gruposActivos === [])<x-boton disabled icono="plus">{{ __('examenes.nuevo.encabezado') }}</x-boton>@else<x-boton href="#nuevo-examen" icono="plus">{{ __('examenes.nuevo.encabezado') }}</x-boton>@endif</div>
+    @if ($gruposActivos === [])
+        <section role="alert" aria-labelledby="sin-grupo-titulo" data-no-group-notice class="tp-prerequisite">
+            <span class="tp-context-icon"><x-icon name="user-group" /></span>
+            <div><h2 id="sin-grupo-titulo">Primero crea un grupo</h2><p>{{ __('examenes.nuevo.sin_grupos') }} Asigna el grupo a tus estudiantes antes de preparar su evaluación.</p></div>
+            <x-boton :href="route('panel.grupos').'#titulo-nuevo-grupo'" icono="plus">Crear mi primer grupo</x-boton>
+        </section>
+    @endif
     <nav class="tp-workflow" aria-label="{{ __('workspace.exams.workflow') }}"><span class="is-current"><b>1</b>{{ __('workspace.exams.step_one') }}</span><span><b>2</b>{{ __('workspace.exams.step_two') }}</span><span><b>3</b>{{ __('workspace.exams.step_three') }}</span></nav>
-    <section aria-labelledby="titulo-lista-de-examenes" class="space-y-4">
-        <h2 id="titulo-lista-de-examenes" class="text-xl font-semibold text-primario">{{ __('panel.tabla_examenes.titulo') }}</h2>
-
-        @if ($examenes->total() === 0)
-            <x-tarjeta>
-                <p>{{ __('panel.inicio.sin_examenes') }}</p>
-            </x-tarjeta>
-        @else
-            <x-examenes.tabla :examenes="$examenes" />
-        @endif
-    </section>
-
     <section id="nuevo-examen" aria-labelledby="titulo-nuevo-examen" class="space-y-4">
         <h2 id="titulo-nuevo-examen" class="text-xl font-semibold text-primario">{{ __('examenes.nuevo.encabezado') }}</h2>
 
@@ -33,7 +28,7 @@
             </x-tarjeta>
         @else
             <x-tarjeta class="tp-exam-composer">
-                <form method="POST" action="{{ route('panel.examenes.store') }}" class="tp-exam-form space-y-6" data-submit-message="{{ __('examenes.nuevo.creando') }}">
+                <form method="POST" action="{{ route('panel.examenes.store') }}" class="tp-exam-form space-y-6" data-ai-exam-form data-submit-message="{{ __('examenes.nuevo.creando') }}">
                     @csrf
 
                     @if ($errors->any() || session('alta_fallida'))
@@ -49,6 +44,13 @@
                         </div>
                     @endif
 
+                    <fieldset class="space-y-3">
+                        <legend class="font-semibold text-primario">¿Cómo quieres preparar el examen?</legend>
+                        <div class="tp-ai-mode-grid">
+                            <label class="tp-ai-mode"><input type="radio" name="modo" value="ia" @checked(old('modo', 'ia') === 'ia')><span><strong>Generar con IA</strong><small>Describe el contenido; la IA prepara las preguntas y sus respuestas de referencia.</small></span><x-insignia tono="neutro">Recomendado</x-insignia></label>
+                            <label class="tp-ai-mode"><input type="radio" name="modo" value="manual" @checked(old('modo', 'ia') === 'manual')><span><strong>Seleccionar del banco</strong><small>Arma el examen con preguntas compartidas o creadas por ti.</small></span></label>
+                        </div>
+                    </fieldset>
                     <div class="tp-form-section"><span class="tp-step-number">01</span><div><h3>{{ __('workspace.exams.identify') }}</h3><p>{{ __('workspace.exams.identify_hint') }}</p></div></div>
                     <div class="grid gap-5 md:grid-cols-2">
                     <x-campo-seleccion
@@ -66,6 +68,28 @@
                     />
 
                     </div>
+                    <fieldset data-ai-exam-fields class="space-y-5" @if(old('modo', 'ia') === 'manual') hidden disabled @endif>
+                        <legend class="font-semibold text-primario">Dile a la IA qué necesitas</legend>
+                        <div class="grid gap-5 md:grid-cols-2">
+                            <x-campo-texto nombre="tema" etiqueta="Tema del examen" maxlength="200" minlength="3" required placeholder="Ej. Segunda Guerra Mundial" />
+                            <x-campo-seleccion nombre="nivel" etiqueta="Dificultad" :opciones="['basico' => 'Básico', 'intermedio' => 'Intermedio', 'avanzado' => 'Avanzado']" por-defecto="intermedio" />
+                        </div>
+                        <x-campo-area nombre="instrucciones" etiqueta="Indicaciones y contenido a cubrir" :filas="3" maxlength="6000" placeholder="Subtemas, nivel escolar, competencias o lenguaje de programación. No incluyas datos personales de estudiantes." />
+                        <div>
+                            <h3 class="text-sm font-semibold text-primario">Cantidad de preguntas por tipo</h3>
+                            <p class="text-xs text-texto-suave">Coloca 0 en los tipos que no necesitas. Máximo 200 en total, sujeto al límite de tu plan.</p>
+                            <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 mt-3">
+                                @foreach (__('preguntas.tipos') as $tipo => $etiqueta)
+                                    <x-campo-texto :nombre="'composicion['.$tipo.']'" :id="'cantidad-'.$tipo" :etiqueta="$etiqueta" tipo="number" min="0" max="200" step="1" required data-ai-count :valor="old('composicion.'.$tipo, $tipo === 'opcion_multiple' ? 5 : 0)" :error="$errors->first('composicion.'.$tipo)" />
+                                @endforeach
+                            </div>
+                            @error('composicion')<p role="alert" class="text-sm text-error">{{ $message }}</p>@enderror
+                        </div>
+                        <div class="grid gap-5 md:grid-cols-2">
+                            <x-campo-texto nombre="tiempo_segundos" etiqueta="Tiempo por pregunta (segundos)" tipo="number" min="1" max="7200" step="1" required :valor="old('tiempo_segundos', 60)" ayuda="Podrás ajustar el tiempo y la ponderación al revisar el borrador." />
+                            <p class="self-center text-sm text-texto-suave" data-ai-exam-total aria-live="polite">La ponderación se distribuirá para sumar 100 %.</p>
+                        </div>
+                    </fieldset>
                     <div class="tp-form-section"><span class="tp-step-number">02</span><div><h3>{{ __('workspace.exams.schedule') }}</h3><p>{{ __('workspace.exams.schedule_hint') }}</p></div></div>
                     <div class="grid gap-5 md:grid-cols-2">
                         <x-campo-texto
@@ -117,10 +141,22 @@
 
                     </details>
                     <div class="tp-form-actions"><p><x-icon name="information-circle" />{{ __('workspace.exams.draft_hint') }}</p>
-                        <x-boton type="submit" icono="plus" ancho="movil">{{ __('workspace.exams.create') }}</x-boton>
+                        <x-boton type="submit" icono="plus" ancho="movil"><span data-ai-exam-submit>{{ old('modo', 'ia') === 'manual' ? __('workspace.exams.create') : 'Generar examen con IA' }}</span></x-boton>
                     </div>
                 </form>
             </x-tarjeta>
         @endif
     </section>
+    <section aria-labelledby="titulo-lista-de-examenes" class="space-y-4">
+        <h2 id="titulo-lista-de-examenes" class="text-xl font-semibold text-primario">{{ __('panel.tabla_examenes.titulo') }}</h2>
+
+        @if ($examenes->total() === 0)
+            <x-tarjeta>
+                <p>{{ __('panel.inicio.sin_examenes') }}</p>
+            </x-tarjeta>
+        @else
+            <x-examenes.tabla :examenes="$examenes" />
+        @endif
+    </section>
+
 </x-layouts.panel>

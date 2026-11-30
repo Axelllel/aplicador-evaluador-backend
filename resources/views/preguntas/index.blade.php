@@ -17,6 +17,7 @@
         <div class="tp-context"><span class="tp-context-icon"><x-icon name="question-mark-circle" /></span><span>{{ __('workspace.bank.context') }}</span></div>
         <div class="flex flex-wrap gap-3"><x-boton icono="question-mark-circle" href="#generar-con-ia" data-open-ai>{{ __('ia.titulo') }}</x-boton><x-boton variante="secundario" icono="plus" href="#nueva-pregunta" data-open-editor>{{ __('preguntas.nueva.encabezado') }}</x-boton></div>
     </div>
+    <p class="text-sm text-texto-suave">Banco compartido: consulta y utiliza las preguntas de todos los docentes. Solo puedes editar tus propias preguntas que aún no estén en uso.</p>
     <section aria-label="{{ __('workspace.bank.summary') }}" class="tp-metrics">
         <x-tarjeta class="tp-metric"><span class="tp-metric-icon"><x-icon name="clipboard-document" /></span><div><p>{{ __('workspace.bank.total') }}</p><strong>{{ $preguntas->total() }}</strong><span>{{ __('workspace.bank.current_view') }}</span></div></x-tarjeta>
         <x-tarjeta class="tp-metric"><span class="tp-metric-icon"><x-icon name="squares-2x2" /></span><div><p>{{ __('workspace.bank.formats') }}</p><strong>4</strong><span>{{ __('workspace.bank.formats_hint') }}</span></div></x-tarjeta>
@@ -46,7 +47,9 @@
                             </div></details>
                         </div>
                         <div class="tp-row-actions">
-                            @if (($pregunta['en_uso'] ?? false) === true)
+                            @if (($pregunta['propia'] ?? true) === false)
+                                <x-insignia tono="neutro">Compartida · solo consulta</x-insignia>
+                            @elseif (($pregunta['en_uso'] ?? false) === true)
                                 <x-insignia tono="neutro">{{ __('preguntas.editar.en_uso') }}</x-insignia>
                             @else
                                 <x-accion-tabla accion="editar" :href="route('panel.banco-de-preguntas.editar', ['pregunta' => $pregunta['id']])" :contexto="'#'.$pregunta['id']" />
@@ -58,7 +61,7 @@
             </div>
             {{ $preguntas->links('pagination.panel') }}
             @foreach ($preguntas as $pregunta)
-                @unless (($pregunta['en_uso'] ?? false) === true)
+                @unless (($pregunta['en_uso'] ?? false) === true || ($pregunta['propia'] ?? true) === false)
                     <x-confirmar
                         :id="'confirmar-eliminar-pregunta-'.$pregunta['id']"
                         :titulo="__('preguntas.confirmar_eliminar.titulo')"

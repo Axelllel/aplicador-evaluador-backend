@@ -81,7 +81,7 @@ class TeacherExamSectionController extends Controller
         ]);
         $docenteId = (string) $request->user()->getAuthIdentifier();
 
-        return $this->modificarBorrador($examenId, $docenteId, function () use ($docenteId, $examenId, $apartadoId, $datos): JsonResponse {
+        return $this->modificarBorrador($examenId, $docenteId, function () use ($examenId, $apartadoId, $datos): JsonResponse {
             $apartado = DB::table('apartado')
                 ->where('id', $apartadoId)
                 ->where('examen_id', $examenId)
@@ -92,7 +92,6 @@ class TeacherExamSectionController extends Controller
 
             $pregunta = DB::table('pregunta')
                 ->where('id', $datos['pregunta_id'])
-                ->where('docente_id', $docenteId)
                 ->first(['id', 'tipo', 'respuesta_modelo']);
             if (! $pregunta) {
                 return response()->json(['message' => 'Pregunta no disponible.'], 404);
@@ -145,9 +144,9 @@ class TeacherExamSectionController extends Controller
         ]);
         $docenteId = (string) $request->user()->getAuthIdentifier();
 
-        return $this->modificarBorrador($examenId, $docenteId, function () use ($docenteId, $examenId, $datos): JsonResponse {
+        return $this->modificarBorrador($examenId, $docenteId, function () use ($examenId, $datos): JsonResponse {
             $pregunta = DB::table('pregunta')
-                ->where('id', $datos['pregunta_id'])->where('docente_id', $docenteId)
+                ->where('id', $datos['pregunta_id'])
                 ->first(['id', 'tipo', 'respuesta_modelo']);
             if (! $pregunta) {
                 return response()->json(['message' => 'Pregunta no disponible.'], 404);

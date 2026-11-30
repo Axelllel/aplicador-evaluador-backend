@@ -102,3 +102,13 @@ foreach (['correo', 'confirmar', 'enviado', 'enlace', 'restablecer'] as $modo) {
     }
     file_put_contents('public/qa-recovery-'.$modo.'.html', view('auth.recuperar-contrasena', $viewData)->render());
 }
+
+// Creación de exámenes con IA y orientación inicial sin grupos.
+foreach (['ai' => [1 => 'Historia'], 'no-group' => []] as $suffix => $gruposActivos) {
+    file_put_contents('public/qa-exams-'.$suffix.'.html', view('examenes.index', [
+        'gruposActivos' => $gruposActivos, 'examenes' => app(PaginadorPanel::class)->paginar(collect(), 1),
+    ])->render());
+}
+file_put_contents('public/qa-ai-progress.html', view('examenes.generacion', [
+    'examen' => 9, 'progreso' => ['nombre' => 'Historia universal', 'creadas' => 0, 'total' => 3, 'estado' => 'fallido'],
+])->render());

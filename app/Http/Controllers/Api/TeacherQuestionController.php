@@ -13,7 +13,7 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Banco de preguntas del docente. Se utiliza la misma identidad RLS instalada
+ * Banco común de preguntas con escritura exclusiva del autor. Se utiliza la misma identidad RLS instalada
  * por VerifySupabaseToken en el contexto de la transaccion HTTP.
  */
 class TeacherQuestionController extends Controller
@@ -38,11 +38,12 @@ class TeacherQuestionController extends Controller
         ]);
         $docenteId = $request->user()->getAuthIdentifier();
 
+        $compartido = DB::getDriverName() === 'pgsql' && (bool) DB::selectOne("SELECT to_regprocedure('public.fn_pregunta_banco_en_uso(bigint)') IS NOT NULL AS disponible")->disponible;
         $consulta = DB::table('pregunta')
-            ->where('docente_id', $docenteId)
             ->select(array_merge(['id', 'tipo', 'enunciado', 'respuesta_modelo', 'opciones'], $this->tieneLenguaje() ? ['lenguaje'] : []))
             // Una pregunta asignada a un examen ya no se puede modificar ni eliminar.
-            ->selectRaw('EXISTS (SELECT 1 FROM examen_pregunta ep WHERE ep.pregunta_id = pregunta.id) AS en_uso');
+            ->selectRaw($compartido ? 'public.fn_pregunta_banco_en_uso(id) AS en_uso' : 'EXISTS (SELECT 1 FROM examen_pregunta ep WHERE ep.pregunta_id = pregunta.id) AS en_uso')
+            ->selectRaw('docente_id = ? AS propia', [$docenteId]);
 
         if (isset($datos['tipo'])) {
             $consulta->where('tipo', $datos['tipo']);
@@ -53,6 +54,7 @@ class TeacherQuestionController extends Controller
                 ? null
                 : json_decode($pregunta->opciones, true);
             $pregunta->en_uso = (bool) $pregunta->en_uso;
+            $pregunta->propia = (bool) $pregunta->propia;
 
             return $pregunta;
         });
@@ -76,7 +78,7 @@ class TeacherQuestionController extends Controller
                 ->where('id', $docenteId)
                 ->first(['paquete_id', 'estado_pago']);
 
-            if (!$docente || $docente->estado_pago !== 'activo' || !$docente->paquete_id) {
+            if (! $docente || $docente->estado_pago !== 'activo' || ! $docente->paquete_id) {
                 return response()->json([
                     'message' => 'El docente no tiene un plan activo.',
                 ], 403);
@@ -86,7 +88,7 @@ class TeacherQuestionController extends Controller
                 ->where('id', $docente->paquete_id)
                 ->first(['max_preguntas']);
 
-            if (!$paquete) {
+            if (! $paquete) {
                 return response()->json(['message' => 'Plan no disponible.'], 403);
             }
 
@@ -98,7 +100,7 @@ class TeacherQuestionController extends Controller
                 ->whereRaw('fecha_fin_vigencia > CURRENT_TIMESTAMP')
                 ->exists();
 
-            if (!$pagoVigente) {
+            if (! $pagoVigente) {
                 return response()->json([
                     'message' => 'No hay suscripcion confirmada y vigente.',
                 ], 403);
@@ -128,7 +130,7 @@ class TeacherQuestionController extends Controller
 
             return response()->json([
                 'data' => $this->respuesta($id, $datos),
-                'message' => 'Pregunta agregada al banco del docente.',
+                'message' => 'Pregunta agregada al banco compartido.',
             ], 201);
         });
     }
@@ -240,8 +242,8 @@ class TeacherQuestionController extends Controller
      */
     private function rechazarRepetida(string $docenteId, array $datos, ?int $excepto): void
     {
+        $compartido = DB::getDriverName() === 'pgsql' && (bool) DB::selectOne("SELECT to_regprocedure('public.fn_pregunta_banco_en_uso(bigint)') IS NOT NULL AS disponible")->disponible;
         $consulta = DB::table('pregunta')
-            ->where('docente_id', $docenteId)
             ->where('tipo', $datos['tipo'])
             ->whereRaw("lower(regexp_replace(btrim(enunciado), '\\s+', ' ', 'g')) = ?", [ReglasPregunta::normalizar($datos['enunciado'])]);
 
@@ -259,13 +261,16 @@ class TeacherQuestionController extends Controller
      */
     private function bloqueoDeEdicion(int $preguntaId, string $docenteId): ?JsonResponse
     {
-        $existe = DB::table('pregunta')->where('id', $preguntaId)->where('docente_id', $docenteId)->exists();
+        $existe = DB::table('pregunta')->where('id', $preguntaId)->where('docente_id', $docenteId)->lockForUpdate()->first(['id']);
 
-        if (!$existe) {
+        if (! $existe) {
             return response()->json(['message' => 'Pregunta no disponible.'], 404);
         }
 
-        $enUso = DB::table('examen_pregunta')->where('pregunta_id', $preguntaId)->exists();
+        $funcion = DB::getDriverName() === 'pgsql' && (bool) DB::selectOne("SELECT to_regprocedure('public.fn_pregunta_banco_en_uso(bigint)') IS NOT NULL AS disponible")->disponible;
+        $enUso = $funcion
+            ? (bool) DB::selectOne('SELECT public.fn_pregunta_banco_en_uso(?) AS en_uso', [$preguntaId])->en_uso
+            : DB::table('examen_pregunta')->where('pregunta_id', $preguntaId)->exists();
 
         return $enUso ? $this->enUso() : null;
     }

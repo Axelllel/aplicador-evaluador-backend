@@ -94,6 +94,9 @@ Route::middleware('panel.sesion')->group(function (): void {
         ->whereNumber('examen')->name('panel.examenes.eliminar');
     Route::post('/examenes/{examen}/publicar', [ExamenController::class, 'publicar'])
         ->whereNumber('examen')->name('panel.examenes.publicar');
+    Route::get('/examenes/{examen}/generacion', [ExamenController::class, 'generacion'])->whereNumber('examen')->name('panel.examenes.generacion');
+    Route::post('/examenes/{examen}/generacion', [ExamenController::class, 'generarSiguiente'])->whereNumber('examen')->name('panel.examenes.generacion.siguiente');
+    Route::post('/examenes/{examen}/generacion/manual', [ExamenController::class, 'continuarManual'])->whereNumber('examen')->name('panel.examenes.generacion.manual');
     Route::get('/examenes/{examen}/apartados', [ApartadoController::class, 'show'])
         ->whereNumber('examen')->name('panel.examenes.apartados');
     Route::post('/examenes/{examen}/apartados', [ApartadoController::class, 'storeApartado'])
