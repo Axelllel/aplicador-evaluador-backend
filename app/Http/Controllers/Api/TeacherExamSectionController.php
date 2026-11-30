@@ -4,10 +4,12 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Api\Concerns\ModificaExamenBorrador;
 use App\Http\Controllers\Controller;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Gestion docente: apartados y vinculacion de preguntas a examenes en borrador.
@@ -92,7 +94,7 @@ class TeacherExamSectionController extends Controller
 
             $pregunta = DB::table('pregunta')
                 ->where('id', $datos['pregunta_id'])
-                ->lockForShare()->first(['id', 'tipo', 'respuesta_modelo']);
+                ->first(['id', 'tipo', 'respuesta_modelo']);
             if (! $pregunta) {
                 return response()->json(['message' => 'Pregunta no disponible.'], 404);
             }
@@ -116,7 +118,7 @@ class TeacherExamSectionController extends Controller
 
             // La respuesta modelo se copia del banco a un snapshot inmutable
             // de esta asignacion, y jamas se recibe del cliente.
-            $id = DB::table('examen_pregunta')->insertGetId([
+            $id = $this->insertarPreguntaCompartida([
                 'apartado_id' => $apartadoId,
                 'pregunta_id' => $pregunta->id,
                 'tiempo_segundos' => $datos['tiempo_segundos'],
@@ -147,7 +149,7 @@ class TeacherExamSectionController extends Controller
         return $this->modificarBorrador($examenId, $docenteId, function () use ($examenId, $datos): JsonResponse {
             $pregunta = DB::table('pregunta')
                 ->where('id', $datos['pregunta_id'])
-                ->lockForShare()->first(['id', 'tipo', 'respuesta_modelo']);
+                ->first(['id', 'tipo', 'respuesta_modelo']);
             if (! $pregunta) {
                 return response()->json(['message' => 'Pregunta no disponible.'], 404);
             }
@@ -165,7 +167,7 @@ class TeacherExamSectionController extends Controller
                     'examen_id' => $examenId, 'tipo' => $pregunta->tipo, 'cantidad_preguntas' => 1,
                 ]);
             }
-            $id = DB::table('examen_pregunta')->insertGetId([
+            $id = $this->insertarPreguntaCompartida([
                 'apartado_id' => $apartadoId, 'pregunta_id' => $pregunta->id,
                 'tiempo_segundos' => $datos['tiempo_segundos'], 'ponderacion' => $datos['ponderacion'],
                 'respuesta_modelo_snapshot' => $pregunta->respuesta_modelo,
@@ -178,6 +180,19 @@ class TeacherExamSectionController extends Controller
                 'tiempo_segundos' => (int) $datos['tiempo_segundos'], 'ponderacion' => $datos['ponderacion'],
             ]], 201);
         });
+    }
+
+    private function insertarPreguntaCompartida(array $datos): int
+    {
+        try {
+            return DB::table('examen_pregunta')->insertGetId($datos);
+        } catch (QueryException $exception) {
+            if (($exception->errorInfo[0] ?? '') === 'P2102') {
+                throw ValidationException::withMessages(['pregunta_id' => ['El autor cambió el tipo de esta pregunta. Actualiza el banco y vuelve a seleccionarla.']]);
+            }
+
+            throw $exception;
+        }
     }
 
     public function updateWeight(Request $request, int $examenId, int $examenPreguntaId): JsonResponse

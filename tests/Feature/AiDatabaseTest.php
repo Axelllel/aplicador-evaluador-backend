@@ -349,6 +349,23 @@ SELECT setval(pg_get_serial_sequence('public.apartado','id'),10); SELECT setval(
         $this->assertSame(0, (int) $this->admin->query('SELECT count(*) FROM public.examen WHERE id=2')->fetchColumn());
     }
 
+    public function test_un_cambio_de_tipo_entre_lectura_y_asignacion_no_deja_un_examen_inconsistente(): void
+    {
+        $id = $this->crearBorradorIa();
+        $this->admin->exec("INSERT INTO public.pregunta(id,docente_id,tipo,enunciado,respuesta_modelo,opciones) VALUES(99,'".self::OTHER."','opcion_multiple','Pregunta de otro autor','Dos','[\"Uno\",\"Dos\"]')");
+        $cambiada = false;
+        DB::listen(function ($consulta) use (&$cambiada): void {
+            if (! $cambiada && str_starts_with($consulta->sql, 'select') && str_contains($consulta->sql, 'from "pregunta"') && in_array(99, $consulta->bindings)) {
+                $cambiada = true;
+                $this->admin->exec("UPDATE public.pregunta SET tipo='abierta' WHERE id=99");
+            }
+        });
+        $this->postJson('/api/v1/teacher/exams/'.$id.'/questions', ['pregunta_id' => 99, 'tiempo_segundos' => 60, 'ponderacion' => 100])
+            ->assertUnprocessable()->assertJsonValidationErrors('pregunta_id');
+        $this->assertTrue($cambiada);
+        $this->assertSame(0, (int) $this->admin->query('SELECT count(*) FROM public.apartado WHERE examen_id='.$id)->fetchColumn());
+    }
+
     public function test_ia_crea_examen_de_tres_tipos_en_el_banco_y_suma_cien_sin_publicar_ni_repetir_llamadas(): void
     {
         $id = $this->crearBorradorIa(['opcion_multiple' => 1, 'relacion_columnas' => 1, 'abierta' => 1, 'programacion' => 0]);

@@ -63,10 +63,14 @@ FOR EACH ROW EXECUTE FUNCTION public.fn_proteger_pregunta_compartida();
 -- Serializa la asignación con la edición del autor y toma la referencia vigente.
 CREATE OR REPLACE FUNCTION public.fn_snapshot_pregunta_compartida()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $fn$
+DECLARE v_tipo text;
 BEGIN
     IF public.app_docente_id() IS NOT NULL THEN
-        SELECT p.respuesta_modelo INTO NEW.respuesta_modelo_snapshot
+        SELECT p.respuesta_modelo, p.tipo::text INTO NEW.respuesta_modelo_snapshot, v_tipo
         FROM public.pregunta p WHERE p.id = NEW.pregunta_id FOR SHARE;
+        IF NOT FOUND OR NOT EXISTS (SELECT 1 FROM public.apartado a WHERE a.id=NEW.apartado_id AND a.tipo::text=v_tipo) THEN
+            RAISE EXCEPTION 'PREGUNTA_CAMBIO_DE_TIPO' USING ERRCODE='P2102';
+        END IF;
     END IF;
     RETURN NEW;
 END;
