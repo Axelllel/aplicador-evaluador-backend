@@ -369,7 +369,7 @@ SELECT setval(pg_get_serial_sequence('public.apartado','id'),10); SELECT setval(
         $this->postJson('/api/v1/teacher/exams/'.$id.'/publish', ['composicion_automatica' => true])->assertOk();
         $this->provider(self::OTHER);
         $this->getJson('/api/v1/teacher/exams/'.$id.'/generation')->assertNotFound();
-        $this->getJson('/api/v1/teacher/questions')->assertOk()->assertJsonCount(4, 'data');
+        $this->getJson('/api/v1/teacher/questions')->assertOk()->assertJsonCount(4, 'data')->assertJsonPath('data.0.opciones', null);
     }
 
     public function test_generacion_de_veintiuna_preguntas_se_reanuda_y_no_pierde_el_bloque_anterior_si_groq_falla(): void

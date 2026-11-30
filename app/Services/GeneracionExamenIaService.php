@@ -136,7 +136,7 @@ class GeneracionExamenIaService
                     $id = DB::table('pregunta')->insertGetId([
                         'docente_id' => Auth::id(), 'tipo' => $tipo, 'enunciado' => $pregunta['enunciado'],
                         'respuesta_modelo' => $pregunta['respuesta_modelo'],
-                        'opciones' => json_encode($pregunta['opciones'] ?? [], JSON_THROW_ON_ERROR),
+                        'opciones' => isset($pregunta['opciones']) ? json_encode($pregunta['opciones'], JSON_THROW_ON_ERROR) : null,
                     ]);
                     DB::table('examen_pregunta')->insert([
                         'apartado_id' => $apartado, 'pregunta_id' => $id,
