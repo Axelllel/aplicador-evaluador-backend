@@ -92,7 +92,7 @@ class TeacherExamSectionController extends Controller
 
             $pregunta = DB::table('pregunta')
                 ->where('id', $datos['pregunta_id'])
-                ->first(['id', 'tipo', 'respuesta_modelo']);
+                ->lockForShare()->first(['id', 'tipo', 'respuesta_modelo']);
             if (! $pregunta) {
                 return response()->json(['message' => 'Pregunta no disponible.'], 404);
             }
@@ -147,7 +147,7 @@ class TeacherExamSectionController extends Controller
         return $this->modificarBorrador($examenId, $docenteId, function () use ($examenId, $datos): JsonResponse {
             $pregunta = DB::table('pregunta')
                 ->where('id', $datos['pregunta_id'])
-                ->first(['id', 'tipo', 'respuesta_modelo']);
+                ->lockForShare()->first(['id', 'tipo', 'respuesta_modelo']);
             if (! $pregunta) {
                 return response()->json(['message' => 'Pregunta no disponible.'], 404);
             }

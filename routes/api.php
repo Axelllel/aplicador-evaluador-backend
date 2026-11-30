@@ -102,7 +102,7 @@ Route::middleware(VerifySupabaseToken::class)->group(function () {
     Route::get('/v1/teacher/payments', [TeacherBillingController::class, 'payments']);
 });
 
-Route::middleware([VerifySupabaseToken::class.':short', 'throttle:30,1'])->group(function () {
+Route::middleware([VerifySupabaseToken::class.':short', 'throttle:30,1,exam-generation-status'])->group(function () {
     Route::get('/v1/teacher/exams/{examenId}/generation', [TeacherExamGenerationController::class, 'show'])->whereNumber('examenId');
     Route::post('/v1/teacher/exams/{examenId}/generation/cancel', [TeacherExamGenerationController::class, 'cancel'])->whereNumber('examenId');
 });
