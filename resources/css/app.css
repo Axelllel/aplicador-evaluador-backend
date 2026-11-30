@@ -575,6 +575,6 @@
 .tp-ai-mode:has(input:checked) { border-color:var(--color-acento); box-shadow:0 0 0 1px var(--color-acento); }
 .tp-ai-mode input { margin-top:.3rem; accent-color:var(--color-acento); }
 .tp-ai-mode span { min-width:0; }
-.tp-ai-mode small { display:block; margin-top:.375rem; }
+.tp-ai-mode small { display:block; margin-top:.375rem; font-weight:400; }
 .tp-ai-progress { width:100%; height:1rem; accent-color:var(--color-acento); }
 [data-ai-exam-fields][hidden], [data-ai-progress-pause][hidden], [data-ai-progress-review][hidden] { display:none; }

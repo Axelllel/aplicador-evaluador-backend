@@ -47,7 +47,7 @@
                     <fieldset class="space-y-3">
                         <legend class="font-semibold text-primario">¿Cómo quieres preparar el examen?</legend>
                         <div class="tp-ai-mode-grid">
-                            <label class="tp-ai-mode"><input type="radio" name="modo" value="ia" @checked(old('modo', 'ia') === 'ia')><span><strong>Generar con IA</strong><small>Describe el contenido; la IA prepara las preguntas y sus respuestas de referencia.</small></span><x-insignia tono="neutro">Recomendado</x-insignia></label>
+                            <label class="tp-ai-mode"><input type="radio" name="modo" value="ia" @checked(old('modo', 'ia') === 'ia')><span><strong>Generar con IA</strong><small>Describe el contenido; la IA prepara las preguntas y sus respuestas de referencia.</small></span></label>
                             <label class="tp-ai-mode"><input type="radio" name="modo" value="manual" @checked(old('modo', 'ia') === 'manual')><span><strong>Seleccionar del banco</strong><small>Arma el examen con preguntas compartidas o creadas por ti.</small></span></label>
                         </div>
                     </fieldset>
