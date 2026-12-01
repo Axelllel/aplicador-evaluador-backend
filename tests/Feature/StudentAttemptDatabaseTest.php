@@ -54,7 +54,7 @@ class StudentAttemptDatabaseTest extends TestCase
             foreach (['20261025194447_seguridad_roles.sql', '20261026211000_fn_registrar_respuesta.sql',
                 '20261026213000_restringir_acceso_directo.sql', '20261026214000_rls_docente_grupo_pregunta.sql',
                 '20261026214500_rls_fase2_tablas_restantes.sql', '20261030010000_flujo_examen_evaluacion.sql',
-                '20261109100000_examenes_publicados_portal_alumno.sql', '20261109110000_detalles_examen_portal_alumno.sql', '20261109120000_revision_y_resultados_portal_alumno.sql',
+                '20261109100000_examenes_publicados_portal_alumno.sql', '20261109120000_revision_y_resultados_portal_alumno.sql',
                 '20261109140000_historial_entregas_portal_alumno.sql', '20261109150000_credencial_alumno_pin.sql', '20261120200000_inicio_intento_movil_pin.sql', '20261120130000_asistencia_ia_groq.sql', '20261123010000_control_tiempo_intentos.sql', '20261123020000_recuperacion_pin_controlada.sql', '20261123030000_calificacion_en_segundo_plano.sql', '20261123040000_administracion_controlada.sql', '20261123050000_revocacion_sesiones_docente.sql', '20261124010000_calificacion_relacion_columnas.sql', '20261124020000_gestion_grupos_alumnos.sql', '20261123060000_evidencia_incidencias.sql', '20261130020000_detalle_resultados_alumno.sql', '20261201010000_portal_multigrupo_recuperacion_docente.sql'] as $file) {
                 $sql = file_get_contents(base_path('supabase/migrations/'.$file));
                 if ($file === '20261025194447_seguridad_roles.sql' && $this->admin->query("SELECT 1 FROM pg_roles WHERE rolname='laravel_app'")->fetchColumn()) {
@@ -141,6 +141,8 @@ class StudentAttemptDatabaseTest extends TestCase
     public function test_mobile_and_web_restore_all_memberships_with_the_same_pin_and_scope_activities(): void
     {
         $this->fixture();
+        // Reproduce el entorno que no tiene la migración opcional de detalles.
+        $this->assertNull($this->admin->query("SELECT to_regprocedure('public.fn_examenes_portal_alumno_detalles(bigint,bigint)')")->fetchColumn());
         $this->admin->exec('INSERT INTO public.alumno_grupo(alumno_id,grupo_id) VALUES(14,2)');
         $dashboard = $this->postJson('/api/v1/student/dashboard', $this->credentials())->assertOk();
         $dashboard->assertJsonCount(2, 'data.grupos')->assertJsonCount(2, 'data.examenes');
