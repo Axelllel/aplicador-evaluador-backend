@@ -33,6 +33,9 @@ test('el banco busca al escribir, pagina, limpia y conserva el borrador', async 
     await input.fill('inexistente');
     await expect(page.locator('[data-question-count]').first()).toHaveText('0');
     await expect(page.locator('.tp-question-card')).toHaveCount(0);
+    await page.locator('#nueva-pregunta summary').click();
+    await page.locator('[data-question-results] [data-open-editor]').click();
+    await expect(page.locator('#nueva-pregunta')).toHaveAttribute('open', '');
     await page.locator('[data-question-clear]').click();
     await expect(input).toHaveValue('');
     await expect(page.locator('#filtro-tipo')).toHaveValue('');

@@ -82,6 +82,14 @@ if (bank) {
         search.focus();
     });
     results.addEventListener('click', event => {
+        if (event.target.closest('[data-open-editor]')) {
+            const composer = document.getElementById('nueva-pregunta');
+            if (composer) {
+                composer.open = true;
+                composer.querySelector('select')?.focus({ preventScroll: true });
+            }
+            return;
+        }
         const link = event.target.closest('nav a[href]');
         if (!link || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
         event.preventDefault();
