@@ -5,6 +5,7 @@ use App\Services\PaginadorPanel;
 use App\Services\ResultadosPanelService;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ViewErrorBag;
@@ -112,3 +113,22 @@ foreach (['ai' => [1 => 'Historia'], 'no-group' => []] as $suffix => $gruposActi
 file_put_contents('public/qa-ai-progress.html', view('examenes.generacion', [
     'examen' => 9, 'progreso' => ['nombre' => 'Historia universal', 'creadas' => 0, 'total' => 3, 'estado' => 'fallido'],
 ])->render());
+
+// Banco y parciales para comprobar búsqueda, paginación y conservación del editor.
+$bankRequest = Request::create('http://127.0.0.1:8899/banco-de-preguntas?q=fotosint');
+app()->instance('request', $bankRequest);
+URL::setRequest($bankRequest);
+$bankQuestions = collect(array_map(fn (int $n): array => [
+    'id' => $n, 'tipo' => 'abierta', 'enunciado' => 'Fotosíntesis y energía '.$n,
+    'opciones' => null, 'lenguaje' => null, 'respuesta_modelo' => 'Energía de la luz',
+    'propia' => true, 'en_uso' => false,
+], range(1, 18)));
+$bankData = ['busqueda' => '', 'tipoFiltrado' => null, 'valores' => [], 'iaOperacion' => 'busqueda-prueba', 'iaBorradores' => []];
+file_put_contents('public/qa-bank.html', view('preguntas.index', $bankData + [
+    'preguntas' => app(PaginadorPanel::class)->paginar($bankQuestions, 1),
+])->render());
+foreach (['first' => [$bankQuestions, 1], 'second' => [$bankQuestions, 2], 'empty' => [collect(), 1]] as $name => [$rows, $page]) {
+    file_put_contents('public/qa-bank-'.$name.'.html', view('preguntas._resultados', $bankData + [
+        'preguntas' => app(PaginadorPanel::class)->paginar($rows, $page),
+    ])->render());
+}
