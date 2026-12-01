@@ -58,7 +58,7 @@ Nota: No crea cuentas ni autoriza intentos de examen.
                             <span aria-hidden="true">#</span>
                             <input id="folio" name="folio" placeholder="Ej. BBB2026" autocomplete="off" maxlength="20" spellcheck="false" required>
                         </div>
-                        <p class="field-hint">Tu docente te compartirá el folio de tu grupo.</p>
+                        <p class="field-hint">Para crear tu perfil necesitas el folio de tu primer grupo. Tu docente te lo compartirá.</p>
                         <p role="alert" class="entry-message" id="folio-feedback" hidden></p>
                         <button class="primary-button" type="submit">Continuar &nbsp; →</button>
                     </form>
@@ -137,7 +137,7 @@ Nota: No crea cuentas ni autoriza intentos de examen.
         <div class="welcome-icon">?</div>
         <h2>Vamos paso a paso</h2>
         <p>1. Solicita el folio o QR a tu docente.<br>2. Si es tu primera vez, registra tu nombre y guarda tu código.<br>3. En tus siguientes ingresos, usa el folio y tu código personal.</p>
-        <div class="help-note">El código permite recuperar el mismo perfil y conservar tus resultados.</div>
+        <div class="help-note">Usa el mismo PIN para todos tus grupos. Si lo pierdes, solicita a tu docente recuperar tu acceso; no crees otro perfil.</div>
         <button class="primary-button" type="button" id="help-ok">Entendido</button>
     </dialog>
 </div>

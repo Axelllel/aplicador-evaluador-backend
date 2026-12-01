@@ -137,3 +137,14 @@ file_put_contents('public/qa-student-results.html', view('student.grades', [
     'student' => $student, 'groups' => [1 => $student], 'status' => null, 'resultGroup' => $student,
     'attempt' => $attempt + ['finished' => true, 'nombre' => 'Conceptos básicos'],
 ])->render());
+
+// Una identidad PIN con actividades de dos grupos en la misma vista.
+$groups = [1 => $student, 2 => array_replace($student, ['grupo_id' => 2, 'materia' => 'Matemáticas'])];
+file_put_contents('public/qa-student-groups.html', view('student.home', [
+    'student' => $student, 'groups' => $groups, 'allGroups' => true, 'groupFilter' => null,
+    'activeAttempt' => null, 'activeInGroup' => null, 'completedCount' => 0, 'recentResults' => [],
+    'pendingExams' => [
+        (object) ['examen_id' => 1, 'grupo_id' => 1, 'materia' => 'Historia', 'nombre' => 'Historia universal', 'disponible' => true],
+        (object) ['examen_id' => 2, 'grupo_id' => 2, 'materia' => 'Matemáticas', 'nombre' => 'Álgebra', 'disponible' => true],
+    ],
+])->render());

@@ -11,9 +11,41 @@ use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 class PinRecoveryController extends Controller
 {
+    public function index(DatabaseUserContext $context): JsonResponse
+    {
+        try {
+            $row = $context->ejecutarComoDocente(fn () => DB::selectOne('SELECT public.fn_listar_recuperaciones_pin() AS data'));
+        } catch (QueryException $exception) {
+            return $this->error($exception);
+        }
+
+        return response()->json(['data' => json_decode($row->data, true, flags: JSON_THROW_ON_ERROR)])
+            ->header('Cache-Control', 'no-store');
+    }
+
+    public function teacherRequest(Request $request, int $grupoId, int $alumnoId, DatabaseUserContext $context): JsonResponse
+    {
+        $data = $request->validate([
+            'identidad_verificada' => ['required', 'accepted'],
+            'motivo' => ['required', 'string', 'min:10', 'max:1000'],
+        ]);
+        try {
+            $row = $context->ejecutarComoDocente(fn () => DB::selectOne(
+                'SELECT public.fn_solicitar_recuperacion_pin_docente(?::bigint,?::bigint,?::text,?::text) AS id',
+                [$grupoId, $alumnoId, 'PIN-'.Str::uuid(), $data['motivo']],
+            ));
+        } catch (QueryException $exception) {
+            return $this->error($exception);
+        }
+
+        return response()->json(['data' => ['caso_id' => (int) $row->id, 'estado' => 'pendiente_autorizacion']], 201)
+            ->header('Cache-Control', 'no-store');
+    }
+
     public function store(Request $request, DatabaseUserContext $context): JsonResponse
     {
         $data = $request->validate([

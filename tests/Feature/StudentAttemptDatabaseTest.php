@@ -54,8 +54,8 @@ class StudentAttemptDatabaseTest extends TestCase
             foreach (['20261025194447_seguridad_roles.sql', '20261026211000_fn_registrar_respuesta.sql',
                 '20261026213000_restringir_acceso_directo.sql', '20261026214000_rls_docente_grupo_pregunta.sql',
                 '20261026214500_rls_fase2_tablas_restantes.sql', '20261030010000_flujo_examen_evaluacion.sql',
-                '20261109100000_examenes_publicados_portal_alumno.sql', '20261109120000_revision_y_resultados_portal_alumno.sql',
-                '20261109140000_historial_entregas_portal_alumno.sql', '20261109150000_credencial_alumno_pin.sql', '20261120200000_inicio_intento_movil_pin.sql', '20261120130000_asistencia_ia_groq.sql', '20261123010000_control_tiempo_intentos.sql', '20261123020000_recuperacion_pin_controlada.sql', '20261123030000_calificacion_en_segundo_plano.sql', '20261123040000_administracion_controlada.sql', '20261123050000_revocacion_sesiones_docente.sql', '20261124010000_calificacion_relacion_columnas.sql', '20261124020000_gestion_grupos_alumnos.sql', '20261123060000_evidencia_incidencias.sql', '20261130020000_detalle_resultados_alumno.sql'] as $file) {
+                '20261109100000_examenes_publicados_portal_alumno.sql', '20261109110000_detalles_examen_portal_alumno.sql', '20261109120000_revision_y_resultados_portal_alumno.sql',
+                '20261109140000_historial_entregas_portal_alumno.sql', '20261109150000_credencial_alumno_pin.sql', '20261120200000_inicio_intento_movil_pin.sql', '20261120130000_asistencia_ia_groq.sql', '20261123010000_control_tiempo_intentos.sql', '20261123020000_recuperacion_pin_controlada.sql', '20261123030000_calificacion_en_segundo_plano.sql', '20261123040000_administracion_controlada.sql', '20261123050000_revocacion_sesiones_docente.sql', '20261124010000_calificacion_relacion_columnas.sql', '20261124020000_gestion_grupos_alumnos.sql', '20261123060000_evidencia_incidencias.sql', '20261130020000_detalle_resultados_alumno.sql', '20261201010000_portal_multigrupo_recuperacion_docente.sql'] as $file) {
                 $sql = file_get_contents(base_path('supabase/migrations/'.$file));
                 if ($file === '20261025194447_seguridad_roles.sql' && $this->admin->query("SELECT 1 FROM pg_roles WHERE rolname='laravel_app'")->fetchColumn()) {
                     $sql = str_replace('CREATE ROLE laravel_app', 'ALTER ROLE laravel_app', $sql);
@@ -136,6 +136,53 @@ class StudentAttemptDatabaseTest extends TestCase
         Http::fake(['auth.example.test/*' => Http::response(['id' => $other])]);
         $this->withToken('evidence-outsider')->getJson('/api/v1/teacher/attempts/1/incidents')->assertNotFound();
 
+    }
+
+    public function test_mobile_and_web_restore_all_memberships_with_the_same_pin_and_scope_activities(): void
+    {
+        $this->fixture();
+        $this->admin->exec('INSERT INTO public.alumno_grupo(alumno_id,grupo_id) VALUES(14,2)');
+        $dashboard = $this->postJson('/api/v1/student/dashboard', $this->credentials())->assertOk();
+        $dashboard->assertJsonCount(2, 'data.grupos')->assertJsonCount(2, 'data.examenes');
+        $this->assertEqualsCanonicalizing([1, 2], array_column($dashboard->json('data.examenes'), 'grupo_id'));
+        $otherFolio = $this->credentials();
+        $otherFolio['folio_codigo'] = 'OTRO123';
+        $this->postJson('/api/v1/student/dashboard', $otherFolio)->assertOk()->assertJsonPath('data.alumno.id', 14)
+            ->assertJsonCount(2, 'data.grupos')->assertJsonCount(2, 'data.examenes');
+        $this->assertCount(2, DB::select('SELECT * FROM public.fn_grupos_portal_alumno(?)', [14]));
+        $this->assertCount(1, DB::select('SELECT * FROM public.fn_grupos_portal_alumno(?)', [15]));
+        $this->assertCount(2, DB::select('SELECT * FROM public.fn_actividades_portal_alumno(?)', [14]));
+        $this->assertCount(1, DB::select('SELECT * FROM public.fn_actividades_portal_alumno(?,?)', [14, 2]));
+        $this->assertCount(0, DB::select('SELECT * FROM public.fn_actividades_portal_alumno(?,?)', [15, 2]));
+        $this->assertSame(2, (int) $this->admin->query('SELECT count(*) FROM public.alumno')->fetchColumn());
+        $this->postJson('/api/v1/student/dashboard', ['folio_codigo' => 'FOLIO123', 'codigo_acceso' => 'ZZZZ00'])->assertUnauthorized();
+        $this->assertFalse((bool) $this->admin->query("SELECT has_function_privilege('anon','public.fn_grupos_portal_alumno(bigint)','EXECUTE')")->fetchColumn());
+    }
+
+    public function test_teacher_recovery_is_scoped_to_enrollment_and_requires_an_independent_authorizer(): void
+    {
+        $this->fixture();
+        $this->admin->exec('INSERT INTO public.alumno_grupo(alumno_id,grupo_id) VALUES(14,2)');
+        $other = '22222222-2222-4222-8222-222222222222';
+        $this->admin->exec("INSERT INTO auth.users VALUES('$other'); INSERT INTO public.docente(id,nombre,correo) VALUES('$other','Soporte','soporte@example.test'); INSERT INTO public.operador_soporte(usuario_id,funcion) VALUES('".self::TEACHER."','autorizador'),('$other','autorizador')");
+        $this->withoutMiddleware(VerifySupabaseToken::class);
+        $this->actingAs((new Docente)->forceFill(['id' => self::TEACHER]));
+        $data = ['identidad_verificada' => true, 'motivo' => 'Pérdida del PIN; identidad comprobada'];
+        $this->postJson('/api/v1/teacher/groups/1/students/14/pin-recovery', ['motivo' => $data['motivo']])->assertUnprocessable();
+        $this->postJson('/api/v1/teacher/groups/2/students/15/pin-recovery', $data)->assertForbidden();
+        $case = $this->postJson('/api/v1/teacher/groups/1/students/14/pin-recovery', $data)->assertCreated()
+            ->assertJsonMissingPath('data.codigo_acceso')->json('data.caso_id');
+        $this->postJson('/api/v1/teacher/groups/1/students/14/pin-recovery', $data)->assertConflict();
+        $this->getJson('/api/v1/support/pin-recovery')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.puede_autorizar', false);
+        $this->postJson('/api/v1/support/pin-recovery/'.$case.'/authorize')->assertForbidden();
+        $this->actingAs((new Docente)->forceFill(['id' => $other]));
+        $this->postJson('/api/v1/teacher/groups/1/students/15/pin-recovery', $data)->assertForbidden();
+        $this->getJson('/api/v1/support/pin-recovery')->assertOk()->assertJsonPath('data.0.puede_autorizar', true);
+        $pin = $this->postJson('/api/v1/support/pin-recovery/'.$case.'/authorize')->assertOk()->json('data.codigo_acceso');
+        $this->getJson('/api/v1/support/pin-recovery')->assertOk()->assertJsonPath('data.0.puede_autorizar', false)->assertDontSee($pin);
+        $this->postJson('/api/v1/student/dashboard', $this->credentials())->assertUnauthorized();
+        $this->postJson('/api/v1/student/dashboard', ['folio_codigo' => 'OTRO123', 'codigo_acceso' => $pin])->assertOk()->assertJsonCount(2, 'data.grupos');
+        $this->postJson('/api/v1/support/pin-recovery/'.$case.'/authorize')->assertConflict();
     }
 
     private function fixture(): void

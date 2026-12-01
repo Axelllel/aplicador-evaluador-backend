@@ -68,6 +68,14 @@ class IngresoAlumnoPinTest extends TestCase
             ->assertSessionHas('bbb.student.alumno_id', 17);
     }
 
+    public function test_no_se_puede_crear_un_perfil_sin_el_primer_grupo(): void
+    {
+        DB::shouldReceive('selectOne')->never();
+        $this->postJson(route('student.join'), ['nombre' => 'Ana Pérez'])
+            ->assertUnprocessable()->assertJsonValidationErrors('folio_codigo')
+            ->assertSessionMissing('bbb.student');
+    }
+
     private function perfil(): object
     {
         return (object) [

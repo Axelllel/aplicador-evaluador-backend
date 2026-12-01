@@ -27,7 +27,7 @@
     </div>
     <nav aria-label="Menú principal">
         <a class="sh-nav-item {{ $activePage === 'home' ? 'sh-nav-active' : '' }}" href="{{ route('student.home') }}" @if ($activePage === 'home') aria-current="page" @endif>⌂ &nbsp; Inicio</a>
-        <a class="sh-nav-item" href="{{ $activePage === 'home' ? '' : route('student.home', ['grupo' => $student['grupo_id']]) }}#student-pending">▤ &nbsp; Exámenes por materia</a>
+        <a class="sh-nav-item" href="{{ $activePage === 'home' ? '' : route('student.home', ['grupo' => $groupFilter ?? null]) }}#student-pending">▤ &nbsp; Exámenes por materia</a>
         <a class="sh-nav-item {{ $activePage === 'grades' ? 'sh-nav-active' : '' }}" href="{{ route('student.grades') }}" @if ($activePage === 'grades') aria-current="page" @endif>▥ &nbsp; Calificaciones</a>
         <button class="sh-nav-item" id="bbb-groups-open" type="button" aria-haspopup="dialog" aria-controls="bbb-groups-dialog"><x-icon name="user-group" /> Mis grupos</button>
         <button class="sh-nav-item sh-nav-join" type="button" data-open-join-group aria-haspopup="dialog" aria-controls="bbb-join-group-dialog"><x-icon name="plus" /> Unirse a un grupo</button>
@@ -35,9 +35,9 @@
     <div class="sh-sidebar-group">
         <div class="sh-sidebar-group-icon" aria-hidden="true">▦</div>
         <div>
-            <span>MI GRUPO ACTUAL</span>
-            <strong>Grupo #{{ $student['grupo_id'] }}</strong>
-            <p>{{ $student['materia'] }}</p>
+            <span>{{ ($allGroups ?? false) ? 'MIS GRUPOS' : 'GRUPO SELECCIONADO' }}</span>
+            <strong>{{ ($allGroups ?? false) ? count($groups).' grupos' : 'Grupo #'.$student['grupo_id'] }}</strong>
+            <p>{{ ($allGroups ?? false) ? 'Una sola cuenta y el mismo PIN' : $student['materia'] }}</p>
         </div>
     </div>
 </aside>
@@ -50,12 +50,13 @@
     <p class="sh-dialog-eyebrow">APRENDEMOS EN COMUNIDAD</p>
     <h2 id="bbb-groups-title">Mis grupos</h2>
 
+    <a class="sh-dialog-action" href="{{ $activePage === 'grades' ? route('student.grades') : route('student.home') }}">Ver todos mis grupos →</a>
     <div class="mt-6 grid gap-3">
         @foreach ($groups as $group)
             <a class="block rounded-xl border border-(--sh-border) bg-(--sh-pale) p-5 hover:border-acento"
                href="{{ $activePage === 'grades' ? route('student.grades', ['grupo' => $group['grupo_id']]) : route('student.home', ['grupo' => $group['grupo_id']]).'#student-pending' }}"
-               @if ($group['grupo_id'] === $student['grupo_id']) aria-current="true" @endif>
-                @if ($group['grupo_id'] === $student['grupo_id'])
+               @if (!($allGroups ?? false) && $group['grupo_id'] === $student['grupo_id']) aria-current="true" @endif>
+                @if (!($allGroups ?? false) && $group['grupo_id'] === $student['grupo_id'])
                     <span class="ei-state ei-state-available"><span aria-hidden="true"></span> Grupo actual</span>
                 @endif
                 <h3 class="mt-2 text-xl font-bold">Grupo #{{ $group['grupo_id'] }}</h3>
@@ -74,7 +75,7 @@
             <button class="sh-dialog-action sh-dialog-secondary" type="submit">Volver al inicio →</button>
         </form>
     @else
-        <a class="sh-dialog-action sh-dialog-secondary" href="{{ route('student.home', ['grupo' => $student['grupo_id']]) }}">Volver al inicio →</a>
+        <a class="sh-dialog-action sh-dialog-secondary" href="{{ route('student.home', ['grupo' => $groupFilter ?? null]) }}">Volver al inicio →</a>
     @endif
 </dialog>
 

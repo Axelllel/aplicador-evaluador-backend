@@ -19,9 +19,9 @@
             <div>
                 <p class="sh-welcome-label">CADA LOGRO ES PARTE DE TU CAMINO</p>
                 <h1>Calificaciones<span>.</span></h1>
-                <p>{{ $student['materia'] }} · Grupo #{{ $student['grupo_id'] }}</p>
+                <p>{{ ($allGroups ?? false) ? 'Resultados de todos tus grupos' : $student['materia'].' · Grupo #'.$student['grupo_id'] }}</p>
             </div>
-            <a class="sg-secondary" href="{{ route('student.home', ['grupo' => $student['grupo_id']]) }}">← Volver al inicio</a>
+            <a class="sg-secondary" href="{{ route('student.home', ['grupo' => $groupFilter ?? null]) }}">← Volver al inicio</a>
         </div>
 
         @php
@@ -55,7 +55,7 @@
                     <p>Selecciona una tarjeta para consultar su detalle.</p>
                 </div>
                 <form method="GET" action="{{ route('student.grades') }}" class="sh-filter">
-                    <input type="hidden" name="grupo" value="{{ $student['grupo_id'] }}">
+                    @include('student.group-filter')
                     <label for="bbb-grades-status" class="sr-only">Filtrar evaluaciones por estado</label>
                     <select name="estado" id="bbb-grades-status">
                         <option value="">Todas las evaluaciones</option>
@@ -68,9 +68,9 @@
             </div>
             <div class="sh-exam-grid">
                 @forelse ($shownResults as $result)
-                    @include('student.result-card', ['groupFilter' => $student['grupo_id'], 'statusFilter' => $status, 'statusLabel' => $statusLabels[$result['estado_filtro']]])
+                    @include('student.result-card', ['groupFilter' => $groupFilter ?? null, 'statusFilter' => $status, 'statusLabel' => $statusLabels[$result['estado_filtro']]])
                 @empty
-                    <div class="bbb-empty sh-dashboard-empty">{{ $status ? 'No hay evaluaciones de este grupo con ese estado.' : 'Aún no hay evaluaciones entregadas para este grupo.' }}</div>
+                    <div class="bbb-empty sh-dashboard-empty">{{ $status ? 'No hay evaluaciones con esos filtros.' : 'Aún no hay evaluaciones entregadas en esta vista.' }}</div>
                 @endforelse
             </div>
         </section>
