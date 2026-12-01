@@ -49,14 +49,14 @@
                 <section>
                     <div class="sg-category-heading">
                         <span class="sg-category-icon"><x-icon name="chart-bar" /></span>
-                        <div><h2>Preguntas objetivas <span id="bbb-objective-count">0</span></h2><p>Opción múltiple y relación de columnas.</p></div>
+                        <div><h2>Opción múltiple y relación de columnas <span id="bbb-objective-count">0</span></h2><p>Preguntas con una clave de respuestas definida.</p></div>
                     </div>
                     <div id="bbb-result-objective"></div>
                 </section>
                 <section>
                     <div class="sg-category-heading">
                         <span class="sg-category-icon"><x-icon name="document-text" /></span>
-                        <div><h2>Revisión del docente <span id="bbb-manual-count">0</span></h2><p>Respuestas abiertas y programación.</p></div>
+                        <div><h2>Abiertas y programación <span id="bbb-manual-count">0</span></h2><p>El puntaje puede ser provisional hasta que el docente confirme la revisión.</p></div>
                     </div>
                     <div id="bbb-result-manual"></div>
                 </section>

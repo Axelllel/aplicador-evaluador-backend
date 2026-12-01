@@ -38,7 +38,13 @@ test('el alumno existente entra con PIN sin nombre ni folio y puede reintentar e
     await page.goto('/qa-student-entry.html');
     await page.getByRole('button',{name:'Ya tengo mi PIN',exact:true}).click();
     await expect(page.getByLabel('PIN personal', {exact:true})).toBeVisible();
-    await page.getByLabel('PIN personal', {exact:true}).fill('abcd27');
+    const pinInput = page.getByLabel('PIN personal', {exact:true});
+    await pinInput.fill('ab');
+    await expect(pinInput).toHaveValue('AB');
+    await pinInput.pressSequentially('cd27');
+    await expect(pinInput).toHaveValue('ABCD27');
+    await pinInput.fill('abcd27');
+    await expect(pinInput).toHaveValue('ABCD27');
     await page.locator('#pin-button').click();
     await expect(page.locator('#pin-feedback')).toContainText('El PIN no es válido');
     await expect(page.locator('#pin-button')).toBeEnabled();

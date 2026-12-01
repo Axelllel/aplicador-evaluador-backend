@@ -95,6 +95,15 @@ if (portal) {
     $('mode-returning').addEventListener('click', () => { if (!busy) show('pin'); });
     $('pin-back').addEventListener('click', () => { if (!busy) { $('student-code').value = ''; show('name'); } });
     $('back-button').addEventListener('click', () => { if (!busy && !enrolled) show('name'); });
+    const pinInput = $('student-code');
+    pinInput.addEventListener('input', () => {
+        const uppercase = pinInput.value.toUpperCase();
+        if (pinInput.value !== uppercase) {
+            const {selectionStart, selectionEnd} = pinInput;
+            pinInput.value = uppercase;
+            pinInput.setSelectionRange(selectionStart, selectionEnd);
+        }
+    });
     $('pin-form').addEventListener('submit', async event => {
         event.preventDefault();
         if (busy) return;
