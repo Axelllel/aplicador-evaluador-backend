@@ -22,6 +22,7 @@ use App\Services\PaginadorPanel;
 use App\Services\PanelApiService;
 use App\Services\SesionPanelService;
 use App\Support\ReglasPregunta;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -43,7 +44,7 @@ class PreguntaController extends Controller
     /**
      * Muestra la lista de preguntas (15 por página) y el formulario de alta.
      */
-    public function index(Request $solicitud): View
+    public function index(Request $solicitud): View|JsonResponse
     {
         $tipo = $solicitud->query('tipo');
         $tipo = is_string($tipo) && in_array($tipo, PreguntaRequest::TIPOS, true) ? $tipo : null;
@@ -52,11 +53,26 @@ class PreguntaController extends Controller
         $busqueda = is_string($busqueda) ? mb_substr(trim($busqueda), 0, 150) : '';
         $preguntas = $this->consultas->preguntas($tipo);
         if ($busqueda !== '') {
-            $preguntas = $preguntas->filter(fn (array $pregunta): bool => mb_stripos($pregunta['enunciado'], $busqueda) !== false)->values();
+            $terminos = preg_split('/\s+/u', Str::lower(Str::ascii($busqueda)), -1, PREG_SPLIT_NO_EMPTY);
+            $preguntas = $preguntas->filter(fn (array $pregunta): bool => Str::containsAll(
+                Str::lower(Str::ascii($pregunta['enunciado'].' '.($pregunta['lenguaje'] ?? ''))),
+                $terminos,
+            ))->values();
+        }
+
+        $preguntas = $this->paginador->paginar($preguntas, $solicitud->integer('page', 1));
+        $datos = ['preguntas' => $preguntas, 'tipoFiltrado' => $tipo, 'busqueda' => $busqueda];
+
+        if ($solicitud->expectsJson()) {
+            return response()->json([
+                'html' => view('preguntas._resultados', $datos)->render(),
+                'total' => $preguntas->total(),
+                'mensaje' => trans_choice('workspace.bank.results', $preguntas->total(), ['count' => $preguntas->total()]),
+            ])->header('Cache-Control', 'private, no-store');
         }
 
         return view('preguntas.index', [
-            'preguntas' => $this->paginador->paginar($preguntas, $solicitud->integer('page', 1)),
+            'preguntas' => $preguntas,
             'tipoFiltrado' => $tipo,
             'busqueda' => $busqueda,
             'valores' => $solicitud->session()->getOldInput(),

@@ -21,3 +21,5 @@ import './review-batch';
 import './password-recovery';
 
 import './ai-exam';
+
+import './question-search';

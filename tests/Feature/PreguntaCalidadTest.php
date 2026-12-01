@@ -192,4 +192,39 @@ class PreguntaCalidadTest extends TestCase
             ->assertDontSee('banco-de-preguntas/9/editar', false)
             ->assertSee('En uso en un examen');
     }
+
+    public function test_busqueda_dinamica_encuentra_sin_acentos_y_devuelve_solo_resultados(): void
+    {
+        $respuesta = $this->getJson('/banco-de-preguntas?q=FOTOSINT&tipo=abierta')
+            ->assertOk()->assertJsonPath('total', 1);
+
+        $this->assertStringContainsString('Explica la fotosíntesis', $respuesta->json('html'));
+        $this->assertStringNotContainsString('¿Capital de Francia?', $respuesta->json('html'));
+        $this->assertStringNotContainsString('nueva-pregunta', $respuesta->json('html'));
+        $this->assertSame(['tipo' => 'abierta'], $this->api->llamadasA('GET', '/teacher/questions')[0]['datos']);
+    }
+
+    public function test_busqueda_encuentra_preguntas_fuera_de_la_pagina_actual_y_pagina_las_coincidencias(): void
+    {
+        $this->prepararLecturas(['preguntas' => array_map(fn (int $n): array => [
+            'id' => $n, 'tipo' => 'abierta', 'enunciado' => 'Álgebra lineal '.$n,
+            'opciones' => null, 'respuesta_modelo' => 'Referencia', 'en_uso' => true,
+        ], range(1, 32))]);
+
+        $respuesta = $this->getJson('/banco-de-preguntas?q=lineal+ALGEBRA&page=2')
+            ->assertOk()->assertJsonPath('total', 32);
+        $this->assertStringContainsString('Álgebra lineal 16', $respuesta->json('html'));
+        $this->assertStringNotContainsString('<h3>Álgebra lineal 1</h3>', $respuesta->json('html'));
+        $this->assertStringContainsString('q=lineal', $respuesta->json('html'));
+
+        $this->getJson('/banco-de-preguntas?q=32')->assertOk()->assertJsonPath('total', 1);
+        $this->get('/banco-de-preguntas?q=32')->assertOk()->assertSee('Álgebra lineal 32');
+    }
+
+    public function test_busqueda_sin_coincidencias_devuelve_estado_vacio(): void
+    {
+        $respuesta = $this->getJson('/banco-de-preguntas?q=astronomia')->assertOk()->assertJsonPath('total', 0);
+        $this->assertStringContainsString('No encontramos preguntas con esos filtros', $respuesta->json('html'));
+        $this->assertStringNotContainsString('tp-question-card', $respuesta->json('html'));
+    }
 }
