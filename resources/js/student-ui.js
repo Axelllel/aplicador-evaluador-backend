@@ -470,7 +470,7 @@ if (root) {
         data.preguntas.forEach((question, index) => {
           const group = ['opcion_multiple', 'relacion_columnas'].includes(question.tipo) ? 'objective' : 'manual';
           const label = !visible ? 'Pendiente de publicación' : question.respondida === false
-            ? 'Sin responder · 0/100' : question.puntaje == null ? 'Pendiente de revisión' : `${question.puntaje}/100${question.estado_calificacion === 'provisional' ? ' · Provisional' : ''}`;
+            ? 'Sin responder · 0/100' : question.puntaje == null ? 'Pendiente de revisión' : `${question.puntaje}/100${question.estado_calificacion === 'provisional' ? ' · Provisional' : question.estado_calificacion === 'final' ? ' · Final' : ''}`;
           groups[group].push(`<article class="sg-question"><div class="sg-question-top"><span class="sg-question-number">${index + 1}</span><div><h4>Pregunta ${index + 1}</h4><span class="sg-question-type">${esc(typeNames[question.tipo] ?? question.tipo)}</span></div><span class="sg-question-points ${!visible || question.puntaje == null ? 'sg-ungraded' : ''}">${esc(label)}</span></div><p class="sg-question-prompt">${esc(question.enunciado)}</p>${visible ? answerMarkup(question) : ''}</article>`);
         });
         for (const [group, cards] of Object.entries(groups)) {

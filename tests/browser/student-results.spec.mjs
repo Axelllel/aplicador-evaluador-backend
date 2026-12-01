@@ -14,6 +14,10 @@ test('el alumno revisa sus respuestas, relaciones y puntajes sin ejecutar conten
     await page.route('**/alumno/api/resultado?*', route => route.fulfill({json: {data: result}}));
     await page.goto('/qa-student-results.html');
     await expect(page.locator('#bbb-result-score-val')).toHaveText('8.5');
+    await expect(page.getByRole('heading', {name:/Opción múltiple y relación de columnas/})).toBeVisible();
+    await expect(page.getByRole('heading', {name:/Abiertas y programación/})).toBeVisible();
+    await expect(page.getByRole('heading', {name:/Revisión del docente/})).toHaveCount(0);
+    await expect(page.locator('#bbb-result-objective')).toContainText('100/100 · Final');
     await expect(page.locator('#bbb-result-objective')).toContainText('Variable → Valor modificable');
     await expect(page.locator('#bbb-result-objective')).toContainText('Constante → Valor fijo');
     await expect(page.locator('#bbb-result-objective')).toContainText('Sin responder.');
