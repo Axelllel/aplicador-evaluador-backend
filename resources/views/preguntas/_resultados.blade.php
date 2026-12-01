@@ -1,3 +1,11 @@
+{{--
+    Archivo: _resultados.blade.php
+    Módulo: resources/views/preguntas
+    Descripción: Resultados paginados del banco compartido para búsqueda dinámica y navegación sin JavaScript.
+    Autor: Axel Rebollo Zeferino
+    Creado: 30/11/2026
+    Modificado: 30/11/2026 · Axel Rebollo Zeferino · Extracción de la lista existente para actualización parcial
+--}}
 @php($tipos = (array) __('preguntas.tipos'))
         @if ($preguntas->total() === 0)
             <x-tarjeta class="tp-empty-state"><span class="tp-empty-icon"><x-icon name="magnifying-glass" /></span><h3>{{ $busqueda !== '' || $tipoFiltrado !== null ? __('workspace.bank.no_matches') : __('workspace.bank.empty_title') }}</h3><p>{{ __('workspace.bank.empty_hint') }}</p><a class="tp-text-link" href="#nueva-pregunta" data-open-editor>{{ __('preguntas.nueva.encabezado') }}</a></x-tarjeta>
