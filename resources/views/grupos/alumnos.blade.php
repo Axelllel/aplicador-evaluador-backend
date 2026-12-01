@@ -13,7 +13,7 @@
                 <p class="text-sm text-secundario">{{ $grupo['materia'] }}</p>
                 <h2 class="text-2xl font-bold text-primario">Alumnos del grupo</h2>
             </div>
-            <x-boton variante="secundario" :href="route('panel.grupos')">Volver a grupos</x-boton>
+            <div class="flex flex-wrap gap-3"><x-boton variante="secundario" :href="route('panel.pin.index')">Solicitudes de PIN</x-boton><x-boton variante="secundario" :href="route('panel.grupos')">Volver a grupos</x-boton></div>
         </div>
 
         @if ($alumnos->isEmpty())
@@ -40,7 +40,7 @@
                                 </td>
                                 <td class="px-3 py-4 text-secundario">{{ \Illuminate\Support\Carbon::parse($alumno['fecha_union'])->format('d/m/Y') }}</td>
                                 <td class="px-3 py-4 text-secundario">{{ $alumno['intentos_en_grupo'] }}</td>
-                                <td class="px-3 py-4"><x-boton variante="peligro" icono="trash" :href="route('panel.grupos.alumnos.confirmar-eliminacion', ['grupo' => $grupo['id'], 'alumno' => $alumno['id']])" aria-label="{{ __('grupos.eliminacion.eliminar_nombre', ['nombre' => $alumno['nombre']]) }}">{{ __('grupos.eliminacion.eliminar_alumno') }}</x-boton></td>
+                                <td class="px-3 py-4"><div class="flex flex-wrap gap-2"><x-boton variante="secundario" :href="route('panel.pin.create', ['grupo' => $grupo['id'], 'alumno' => $alumno['id']])" aria-label="Recuperar acceso de {{ $alumno['nombre'] }}">Recuperar acceso</x-boton><x-boton variante="peligro" icono="trash" :href="route('panel.grupos.alumnos.confirmar-eliminacion', ['grupo' => $grupo['id'], 'alumno' => $alumno['id']])" aria-label="{{ __('grupos.eliminacion.eliminar_nombre', ['nombre' => $alumno['nombre']]) }}">{{ __('grupos.eliminacion.eliminar_alumno') }}</x-boton></div></td>
                             </tr>
                         @endforeach
                     </tbody>

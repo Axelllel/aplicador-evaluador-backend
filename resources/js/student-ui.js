@@ -39,6 +39,7 @@ if (root) {
   const dialog = id => { const d=$(id); if (d && !d.open) d.showModal(); };
   const close = id => { if ($(id)?.open) $(id).close(); };
   if (urls.screen === 'home' || urls.screen === 'grades') {
+    root.querySelectorAll('[data-group-filter]').forEach(select => select.addEventListener('change', event => event.currentTarget.form.requestSubmit()));
     $('bbb-grades-status')?.addEventListener('change', event => event.currentTarget.form.requestSubmit());
     const menu=$('bbb-menu-toggle'), side=$('student-navigation');
     if (menu && side) {
@@ -149,10 +150,12 @@ if (root) {
       const output = $('bbb-start-error');
       const existing = $('bbb-exam-details-existing');
       root.querySelectorAll('[data-exam-details]').forEach(card => card.addEventListener('click', () => {
-        const {examDetails, examName, examAvailable, examOpens, examCloses, examDuration, examQuestions} = card.dataset;
+        const {examDetails, examGroup, examSubject, examName, examAvailable, examOpens, examCloses, examDuration, examQuestions} = card.dataset;
         const available = examAvailable === '1';
         const state = $('bbb-exam-details-state');
         $('bbb-exam-details-title').textContent = examName;
+        $('bbb-exam-details-subject').textContent = examSubject || '';
+        $('bbb-exam-details-group').textContent = `Grupo #${examGroup || urls.group}`;
         state.textContent = available ? 'Disponible' : 'Próximamente';
         state.parentElement.classList.toggle('ei-state-available', available);
         $('bbb-exam-details-upcoming').hidden = available;
@@ -160,6 +163,7 @@ if (root) {
         output.hidden = true;
         if (launch) {
           launch.dataset.examId = examDetails;
+          launch.dataset.group = examGroup || urls.group;
           launch.hidden = !available;
         }
 
@@ -187,7 +191,7 @@ if (root) {
         launch.disabled = true;
         launch.textContent = 'Iniciando examen…';
         try {
-          const data = await request(urls.start, {examen_id: launch.dataset.examId, grupo: urls.group});
+          const data = await request(urls.start, {examen_id: launch.dataset.examId, grupo: launch.dataset.group || urls.group});
           location.assign(data.url || urls.exam);
         } catch (error) {
           output.textContent = error.message;

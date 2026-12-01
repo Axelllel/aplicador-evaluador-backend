@@ -23,6 +23,7 @@ use App\Http\Controllers\Web\GuiaEstiloController;
 use App\Http\Controllers\Web\PanelController;
 use App\Http\Controllers\Web\PreguntaController;
 use App\Http\Controllers\Web\RecuperacionContrasenaController;
+use App\Http\Controllers\Web\RecuperacionPinController;
 use App\Http\Controllers\Web\RegistroController;
 use App\Http\Controllers\Web\ResultadoController;
 use App\Http\Controllers\Web\SegundoFactorController;
@@ -75,6 +76,16 @@ Route::middleware('panel.sesion')->group(function (): void {
         ->whereNumber(['grupo', 'alumno'])->name('panel.grupos.alumnos.confirmar-eliminacion');
     Route::delete('/grupos/{grupo}/alumnos/{alumno}', [GrupoController::class, 'eliminarAlumno'])
         ->whereNumber(['grupo', 'alumno'])->name('panel.grupos.alumnos.eliminar');
+
+    Route::middleware(NoStoreResponse::class)->group(function (): void {
+        Route::get('/recuperacion-pin', [RecuperacionPinController::class, 'index'])->name('panel.pin.index');
+        Route::get('/grupos/{grupo}/alumnos/{alumno}/recuperar-pin', [RecuperacionPinController::class, 'create'])
+            ->whereNumber(['grupo', 'alumno'])->name('panel.pin.create');
+        Route::post('/grupos/{grupo}/alumnos/{alumno}/recuperar-pin', [RecuperacionPinController::class, 'store'])
+            ->whereNumber(['grupo', 'alumno'])->middleware('throttle:5,1')->name('panel.pin.store');
+        Route::post('/recuperacion-pin/{caso}/autorizar', [RecuperacionPinController::class, 'authorizeRecovery'])
+            ->whereNumber('caso')->middleware('throttle:5,1')->name('panel.pin.authorize');
+    });
 
     Route::get('/banco-de-preguntas', [PreguntaController::class, 'index'])->name('panel.banco-de-preguntas');
     Route::post('/banco-de-preguntas/generar', [AsistenciaIaController::class, 'generate'])->name('panel.ia.generar');

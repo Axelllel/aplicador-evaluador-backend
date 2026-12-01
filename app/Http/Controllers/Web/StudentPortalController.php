@@ -41,12 +41,32 @@ class StudentPortalController extends Controller
 
     private function groups(Request $request, array $student): array
     {
-        return [$student['grupo_id'] => $student] + $request->session()->get('bbb.groups', []);
+        if ($request->attributes->has('bbb.groups')) {
+            return $request->attributes->get('bbb.groups');
+        }
+        try {
+            $rows = DB::select('SELECT * FROM public.fn_grupos_portal_alumno(?::bigint)', [$student['alumno_id']]);
+            $groups = [];
+            foreach ($rows as $row) {
+                $groups[(int) $row->grupo_id] = array_replace($student, (array) $row, ['grupo_id' => (int) $row->grupo_id]);
+            }
+        } catch (QueryException $exception) {
+            if (($exception->errorInfo[0] ?? '') !== '42883') {
+                throw $exception;
+            }
+            $groups = [$student['grupo_id'] => $student] + $request->session()->get('bbb.groups', []);
+        }
+        $request->attributes->set('bbb.groups', $groups);
+        $request->session()->put('bbb.groups', $groups);
+
+        return $groups;
     }
 
     private function currentGroup(Request $request, array $student): array
     {
-        return $this->groups($request, $student)[$request->session()->get('bbb.selected_group')] ?? $student;
+        $groups = $this->groups($request, $student);
+
+        return $groups[$request->session()->get('bbb.selected_group')] ?? $groups[$student['grupo_id']] ?? (reset($groups) ?: $student);
     }
 
     private function groupForRequest(Request $request, array $student): ?array
@@ -243,7 +263,7 @@ class StudentPortalController extends Controller
             'grupo_id' => $profile['grupo_id'],
             'materia' => $profile['materia'],
             'estado' => 'inscrito',
-            'home_url' => route('student.home', ['grupo' => $profile['grupo_id']]),
+            'home_url' => route('student.home'),
         ]], 201);
     }
 
@@ -264,24 +284,27 @@ class StudentPortalController extends Controller
             return redirect()->route('student.entry');
         }
         $groups = $this->groups($request, $student);
-        $student = $this->groupForRequest($request, $student) ?? $this->currentGroup($request, $student);
+        $filteredGroup = $this->groupForRequest($request, $student);
+        $allGroups = $filteredGroup === null;
+        $groupFilter = $filteredGroup['grupo_id'] ?? null;
+        $student = $filteredGroup ?? $this->currentGroup($request, $student);
         $request->session()->put('bbb.selected_group', $student['grupo_id']);
 
         try {
-            $exams = $this->examsForStudent($student);
+            $exams = $this->activitiesForStudent($student, $groups, $groupFilter);
         } catch (QueryException $exception) {
             report($exception);
             $exams = null;
         }
 
         $attempt = $this->attempt($request);
-        $completed = array_filter($this->completedAttempts($request), fn ($item) => $item['grupo_id'] === $student['grupo_id']);
+        $completed = array_filter($this->completedAttempts($request), fn ($item) => $allGroups || $item['grupo_id'] === $student['grupo_id']);
         $excluded = array_column($completed, 'examen_id');
         if ($attempt) {
             $excluded[] = $attempt['examen_id'];
         }
         $activeAttempt = $attempt && ! $attempt['finished'] ? $attempt : null;
-        $activeInGroup = $activeAttempt && $activeAttempt['grupo_id'] === $student['grupo_id'] ? $activeAttempt : null;
+        $activeInGroup = $activeAttempt && ($allGroups || $activeAttempt['grupo_id'] === $student['grupo_id']) ? $activeAttempt : null;
         $pendingExams = $exams === null ? null : array_values(array_filter(
             $exams,
             fn ($exam) => ! in_array((int) $exam->examen_id, $excluded, true),
@@ -289,7 +312,28 @@ class StudentPortalController extends Controller
         $completedCount = count($completed);
         $recentResults = $this->resultCards(array_slice($completed, 0, 3), $groups);
 
-        return view('student.home', compact('student', 'groups', 'activeAttempt', 'activeInGroup', 'pendingExams', 'completedCount', 'recentResults'));
+        return view('student.home', compact('student', 'groups', 'activeAttempt', 'activeInGroup', 'pendingExams', 'completedCount', 'recentResults', 'allGroups', 'groupFilter'));
+    }
+
+    private function activitiesForStudent(array $student, array $groups, ?int $groupFilter): array
+    {
+        try {
+            return DB::select('SELECT * FROM public.fn_actividades_portal_alumno(?::bigint,?::bigint)', [$student['alumno_id'], $groupFilter]);
+        } catch (QueryException $exception) {
+            if (($exception->errorInfo[0] ?? '') !== '42883') {
+                throw $exception;
+            }
+        }
+        $exams = [];
+        foreach ($groupFilter !== null ? [$groups[$groupFilter]] : $groups as $group) {
+            foreach ($this->examsForStudent($group) as $exam) {
+                $exam->grupo_id = $group['grupo_id'];
+                $exam->materia = $group['materia'];
+                $exams[] = $exam;
+            }
+        }
+
+        return $exams;
     }
 
     private function examsForStudent(array $student): array
@@ -464,7 +508,10 @@ class StudentPortalController extends Controller
         }
 
         $groups = $this->groups($request, $student);
-        $student = $this->groupForRequest($request, $student) ?? $this->currentGroup($request, $student);
+        $filteredGroup = $this->groupForRequest($request, $student);
+        $allGroups = $filteredGroup === null;
+        $groupFilter = $filteredGroup['grupo_id'] ?? null;
+        $student = $filteredGroup ?? $this->currentGroup($request, $student);
         $request->session()->put('bbb.selected_group', $student['grupo_id']);
         $data = $request->validate(['estado' => ['sometimes', 'nullable', 'in:en_revision,revision_completada,sin_publicar']]);
         $status = $data['estado'] ?? null;
@@ -475,13 +522,13 @@ class StudentPortalController extends Controller
                 'materia' => $attempt['materia'] ?? $student['materia'],
             ];
 
-            return view('student.grades', compact('student', 'groups', 'attempt', 'status', 'resultGroup'));
+            return view('student.grades', compact('student', 'groups', 'attempt', 'status', 'resultGroup', 'allGroups', 'groupFilter'));
         }
 
-        $completed = array_filter($this->completedAttempts($request), fn ($item) => $item['grupo_id'] === $student['grupo_id']);
+        $completed = array_filter($this->completedAttempts($request), fn ($item) => $allGroups || $item['grupo_id'] === $student['grupo_id']);
         $results = $this->resultCards($completed, $groups);
 
-        return view('student.grade-list', compact('student', 'groups', 'status', 'results'));
+        return view('student.grade-list', compact('student', 'groups', 'status', 'results', 'allGroups', 'groupFilter'));
     }
 
     public function result(Request $request): JsonResponse

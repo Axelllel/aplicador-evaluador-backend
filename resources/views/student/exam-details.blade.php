@@ -14,12 +14,12 @@
         <div class="ei-icon"><x-icon name="document-text" /></div>
         <div>
             <p class="ei-eyebrow">ANTES DE COMENZAR</p>
-            <p class="ei-subject">{{ $student['materia'] }}</p>
+            <p class="ei-subject" id="bbb-exam-details-subject">{{ $student['materia'] }}</p>
         </div>
     </div>
     <h2 id="bbb-exam-details-title"></h2>
     <div class="ei-exam-context">
-        <span><x-icon name="user-group" /> Grupo #{{ $student['grupo_id'] }}</span>
+        <span><x-icon name="user-group" /> <span id="bbb-exam-details-group">Grupo #{{ $student['grupo_id'] }}</span></span>
         <span class="ei-state"><span aria-hidden="true"></span><strong id="bbb-exam-details-state"></strong></span>
     </div>
 
