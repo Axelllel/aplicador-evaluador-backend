@@ -44,18 +44,19 @@
                     <p id="bbb-graded-pending"></p>
                 </div>
             </section>
+            <p id="bbb-result-detail-note" class="sg-empty-category" hidden>La calificación está disponible, pero todavía no se pudo cargar el desglose de tus respuestas. Vuelve a intentarlo más tarde.</p>
             <div class="sg-question-columns" id="bbb-result-questions" hidden>
                 <section>
                     <div class="sg-category-heading">
                         <span class="sg-category-icon"><x-icon name="chart-bar" /></span>
-                        <div><h2>Opción múltiple <span id="bbb-objective-count">0</span></h2><p>Preguntas que el docente puede calificar automáticamente.</p></div>
+                        <div><h2>Preguntas objetivas <span id="bbb-objective-count">0</span></h2><p>Opción múltiple y relación de columnas.</p></div>
                     </div>
                     <div id="bbb-result-objective"></div>
                 </section>
                 <section>
                     <div class="sg-category-heading">
                         <span class="sg-category-icon"><x-icon name="document-text" /></span>
-                        <div><h2>Revisión del docente <span id="bbb-manual-count">0</span></h2><p>Relación de columnas, respuestas abiertas y programación.</p></div>
+                        <div><h2>Revisión del docente <span id="bbb-manual-count">0</span></h2><p>Respuestas abiertas y programación.</p></div>
                     </div>
                     <div id="bbb-result-manual"></div>
                 </section>
