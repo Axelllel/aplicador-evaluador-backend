@@ -150,3 +150,7 @@ file_put_contents('public/qa-student-groups.html', view('student.home', [
 ])->render());
 
 file_put_contents('public/qa-student-entry.html', view('student.entry', ['enrolledStudent' => null])->render());
+
+file_put_contents('public/qa-pin-recovery.html', view('grupos.recuperar-pin', [
+    'grupo' => ['id' => 1, 'materia' => 'Historia'], 'alumno' => ['id' => 14, 'nombre' => 'Ana Pérez'],
+])->render());

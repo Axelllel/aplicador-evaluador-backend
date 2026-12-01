@@ -55,7 +55,7 @@ class StudentAttemptDatabaseTest extends TestCase
                 '20261026213000_restringir_acceso_directo.sql', '20261026214000_rls_docente_grupo_pregunta.sql',
                 '20261026214500_rls_fase2_tablas_restantes.sql', '20261030010000_flujo_examen_evaluacion.sql',
                 '20261109100000_examenes_publicados_portal_alumno.sql', '20261109120000_revision_y_resultados_portal_alumno.sql',
-                '20261109140000_historial_entregas_portal_alumno.sql', '20261109150000_credencial_alumno_pin.sql', '20261120200000_inicio_intento_movil_pin.sql', '20261120130000_asistencia_ia_groq.sql', '20261123010000_control_tiempo_intentos.sql', '20261123020000_recuperacion_pin_controlada.sql', '20261123030000_calificacion_en_segundo_plano.sql', '20261123040000_administracion_controlada.sql', '20261123050000_revocacion_sesiones_docente.sql', '20261124010000_calificacion_relacion_columnas.sql', '20261124020000_gestion_grupos_alumnos.sql', '20261123060000_evidencia_incidencias.sql', '20261130020000_detalle_resultados_alumno.sql', '20261201010000_portal_multigrupo_recuperacion_docente.sql', '20261201020000_ingreso_alumno_solo_pin.sql'] as $file) {
+                '20261109140000_historial_entregas_portal_alumno.sql', '20261109150000_credencial_alumno_pin.sql', '20261120200000_inicio_intento_movil_pin.sql', '20261120130000_asistencia_ia_groq.sql', '20261123010000_control_tiempo_intentos.sql', '20261123020000_recuperacion_pin_controlada.sql', '20261123030000_calificacion_en_segundo_plano.sql', '20261123040000_administracion_controlada.sql', '20261123050000_revocacion_sesiones_docente.sql', '20261124010000_calificacion_relacion_columnas.sql', '20261124020000_gestion_grupos_alumnos.sql', '20261123060000_evidencia_incidencias.sql', '20261130020000_detalle_resultados_alumno.sql', '20261201010000_portal_multigrupo_recuperacion_docente.sql', '20261201020000_ingreso_alumno_solo_pin.sql', '20261201030000_restablecer_pin_docente_nombre.sql'] as $file) {
                 $sql = file_get_contents(base_path('supabase/migrations/'.$file));
                 if ($file === '20261025194447_seguridad_roles.sql' && $this->admin->query("SELECT 1 FROM pg_roles WHERE rolname='laravel_app'")->fetchColumn()) {
                     $sql = str_replace('CREATE ROLE laravel_app', 'ALTER ROLE laravel_app', $sql);
@@ -205,6 +205,54 @@ class StudentAttemptDatabaseTest extends TestCase
         $this->admin->exec('UPDATE public.credencial_alumno SET revocado_en=now() WHERE alumno_id=14');
         $this->postJson('/api/v1/student/login', ['codigo_acceso' => 'ABCD27'])->assertUnauthorized();
         $this->assertFalse((bool) $this->admin->query("SELECT has_function_privilege('anon','public.fn_autenticar_alumno_pin(text)','EXECUTE')")->fetchColumn());
+    }
+
+    public function test_the_teacher_resets_a_pin_by_name_preserving_groups_answers_and_audit(): void
+    {
+        $this->fixture();
+        $this->admin->exec('INSERT INTO public.alumno_grupo(alumno_id,grupo_id) VALUES(14,2)');
+        $first = $this->postJson('/api/v1/student/exams/1/start', $this->credentials())->assertCreated()->json('data');
+        $this->postJson('/api/v2/student/attempts/open-question', ['token_sesion' => $first['token_sesion'], 'examen_pregunta_id' => 1])->assertOk();
+        $this->postJson('/api/v2/student/attempts/answers', ['token_sesion' => $first['token_sesion'], 'examen_pregunta_id' => 1, 'respuesta_texto' => 'Conservada'])->assertOk();
+        $this->withoutMiddleware(VerifySupabaseToken::class);
+        $this->actingAs((new Docente)->forceFill(['id' => self::TEACHER]));
+        $case = $this->postJson('/api/v1/teacher/groups/1/students/14/pin-recovery', ['motivo' => 'Solicitud anterior al nuevo procedimiento', 'identidad_verificada' => true])->assertCreated()->json('data.caso_id');
+        $this->postJson('/api/v1/teacher/groups/1/students/14/pin-reset', ['nombre_confirmacion' => 'Otra persona'])->assertUnprocessable()->assertJsonValidationErrors('nombre_confirmacion');
+        $this->assertSame(1, (int) $this->admin->query('SELECT version FROM public.credencial_alumno WHERE alumno_id=14')->fetchColumn());
+        $pin = $this->postJson('/api/v1/teacher/groups/1/students/14/pin-reset', ['nombre_confirmacion' => '  ALUMNO  ', 'codigo_acceso' => 'PIN_ELEGIDO_POR_CLIENTE'])
+            ->assertOk()->assertHeader('Cache-Control', 'no-store, private')->assertJsonPath('data.alumno_id', 14)->json('data.codigo_acceso');
+        $this->assertMatchesRegularExpression('/^[A-Z]{4}[0-9]{2}$/', $pin);
+        $this->assertNotSame('ABCD27', $pin);
+        $this->assertSame(0, (int) $this->admin->query('SELECT count(*) FROM public.operador_soporte')->fetchColumn());
+        $this->assertSame(2, (int) $this->admin->query('SELECT count(*) FROM public.evento_credencial_alumno WHERE caso_id IS NULL')->fetchColumn());
+        $this->assertSame(2, (int) $this->admin->query('SELECT count(*) FROM public.alumno_grupo WHERE alumno_id=14')->fetchColumn());
+        $this->assertSame('Conservada', $this->admin->query('SELECT respuesta_texto FROM public.respuesta_alumno')->fetchColumn());
+        $this->postJson('/api/v1/student/login', ['codigo_acceso' => 'ABCD27'])->assertUnauthorized();
+        $this->postJson('/api/v1/student/login', ['codigo_acceso' => $pin])->assertOk()->assertJsonCount(2, 'data.grupos');
+        $this->postJson('/api/v2/student/attempts/questions', ['token_sesion' => $first['token_sesion']])->assertForbidden();
+        $this->withSession(['bbb.student' => ['alumno_id' => 14, 'credencial_version' => 1]])->postJson('/alumno/api/tiempo')->assertUnauthorized()->assertJsonPath('code', 'SESSION_REVOKED');
+        // Una autorización de la solicitud antigua no debe revocar el PIN nuevo.
+        $other = '22222222-2222-4222-8222-222222222222';
+        $this->admin->exec("INSERT INTO auth.users VALUES('$other'); INSERT INTO public.operador_soporte(usuario_id,funcion) VALUES('$other','autorizador')");
+        $this->actingAs((new Docente)->forceFill(['id' => $other]));
+        $this->postJson('/api/v1/support/pin-recovery/'.$case.'/authorize')->assertConflict();
+        $this->postJson('/api/v1/student/login', ['codigo_acceso' => $pin])->assertOk();
+    }
+
+    public function test_reset_rejects_other_teachers_and_unenrolled_students_without_modifying_the_credential(): void
+    {
+        $this->fixture();
+        $other = '22222222-2222-4222-8222-222222222222';
+        $this->admin->exec("INSERT INTO auth.users VALUES('$other'); INSERT INTO public.docente(id,nombre,correo) VALUES('$other','Otro docente','otro@example.test')");
+        $this->withoutMiddleware(VerifySupabaseToken::class);
+        $this->actingAs((new Docente)->forceFill(['id' => $other]));
+        $this->postJson('/api/v1/teacher/groups/1/students/14/pin-reset', ['nombre_confirmacion' => 'Alumno'])->assertForbidden()->assertJsonMissingPath('data.codigo_acceso');
+        $this->actingAs((new Docente)->forceFill(['id' => self::TEACHER]));
+        $this->postJson('/api/v1/teacher/groups/2/students/15/pin-reset', ['nombre_confirmacion' => 'Otro'])->assertForbidden();
+        $this->postJson('/api/v1/teacher/groups/1/students/14/pin-reset')->assertUnprocessable()->assertJsonValidationErrors('nombre_confirmacion');
+        $this->assertSame(1, (int) $this->admin->query('SELECT version FROM public.credencial_alumno WHERE alumno_id=14')->fetchColumn());
+        $this->assertSame(0, (int) $this->admin->query('SELECT count(*) FROM public.evento_credencial_alumno')->fetchColumn());
+        $this->assertFalse((bool) $this->admin->query("SELECT has_function_privilege('anon','public.fn_restablecer_pin_docente(bigint,bigint,text,text)','EXECUTE')")->fetchColumn());
     }
 
     private function fixture(): void

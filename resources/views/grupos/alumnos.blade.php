@@ -13,7 +13,7 @@
                 <p class="text-sm text-secundario">{{ $grupo['materia'] }}</p>
                 <h2 class="text-2xl font-bold text-primario">Alumnos del grupo</h2>
             </div>
-            <div class="flex flex-wrap gap-3"><x-boton variante="secundario" :href="route('panel.pin.index')">Solicitudes de PIN</x-boton><x-boton variante="secundario" :href="route('panel.grupos')">Volver a grupos</x-boton></div>
+            <div class="flex flex-wrap gap-3"><x-boton variante="secundario" :href="route('panel.pin.index')">Recuperar PIN</x-boton><x-boton variante="secundario" :href="route('panel.grupos')">Volver a grupos</x-boton></div>
         </div>
 
         @if ($alumnos->isEmpty())
