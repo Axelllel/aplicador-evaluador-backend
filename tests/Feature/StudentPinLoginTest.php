@@ -75,5 +75,10 @@ class StudentPinLoginTest extends TestCase
         $this->get('/alumno/inicio')->assertRedirect(route('student.entry'));
         $this->get('/alumno/ingreso')->assertOk()->assertSee('data-enrolled="1"', false);
         $this->postJson('/alumno/ingresar-pin', ['codigo_acceso' => 'ABCD27'])->assertConflict()->assertSessionHas('bbb.student.alumno_id', 14);
+        DB::shouldReceive('selectOne')->once()->with('SELECT * FROM public.fn_unirse_otro_grupo(CAST(? AS text), CAST(? AS bigint))', ['FOLIO123', 14], false)
+            ->andReturn((object) ['grupo_id' => 2, 'materia' => 'Historia']);
+        $this->postJson('/alumno/ingresar', ['folio_codigo' => 'FOLIO123', 'nombre' => 'Otro nombre'])
+            ->assertCreated()->assertSessionHas('bbb.student.alumno_id', 14)->assertSessionHas('bbb.student.grupo_id', 2)
+            ->assertSessionHas('bbb.student.nombre', 'Ana');
     }
 }

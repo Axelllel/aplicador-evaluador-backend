@@ -273,7 +273,7 @@ class StudentPortalController extends Controller
             'materia' => $group->materia,
             'folio_codigo' => $folio,
         ]);
-        if ($profile['grupo_id'] === $student['grupo_id']) {
+        if ($student['grupo_id'] === null || $profile['grupo_id'] === $student['grupo_id']) {
             $request->session()->put('bbb.student', $profile);
         } else {
             $request->session()->put('bbb.groups.'.$profile['grupo_id'], $profile);
