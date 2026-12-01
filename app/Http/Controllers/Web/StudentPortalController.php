@@ -13,6 +13,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Web;
 
+use App\Http\Controllers\Api\StudentAccessController;
 use App\Http\Controllers\Api\StudentExamController;
 use App\Http\Controllers\Api\StudentJoinController;
 use App\Http\Controllers\Controller;
@@ -195,6 +196,22 @@ class StudentPortalController extends Controller
         return response()->json(['data' => ['valido' => true]], 200);
     }
 
+    public function login(Request $request, CredencialAlumnoService $credentials): JsonResponse
+    {
+        if ($this->student($request)) {
+            return response()->json(['message' => 'Ya tienes una sesión de alumno abierta.'], 409);
+        }
+        $response = app(StudentAccessController::class)->store($request, $credentials);
+        if ($response->getStatusCode() !== 200) {
+            return $response;
+        }
+        $payload = $response->getData(true);
+        $this->storeStudentSession($request, $payload['data']);
+        $payload['data']['home_url'] = route('student.home');
+
+        return $response->setData($payload);
+    }
+
     public function join(Request $request, CredencialAlumnoService $credenciales): JsonResponse
     {
         $student = $this->student($request);
@@ -207,20 +224,25 @@ class StudentPortalController extends Controller
             return $response;
         }
         $data = $response->getData(true)['data'];
+        $this->storeStudentSession($request, $data + ['folio_codigo' => mb_strtoupper((string) $request->input('folio_codigo'))]);
+        $payload = $response->getData(true);
+        $payload['data']['home_url'] = route('student.home');
+
+        return $response->setData($payload);
+    }
+
+    private function storeStudentSession(Request $request, array $data): void
+    {
         $request->session()->regenerate();
         $request->session()->forget(['bbb.attempt', 'bbb.completed_attempts', 'bbb.groups', 'bbb.selected_group']);
         $request->session()->put('bbb.student', [
             'alumno_id' => (int) $data['alumno_id'],
             'credencial_version' => (int) $data['credencial_version'],
-            'grupo_id' => (int) $data['grupo_id'],
-            'materia' => (string) $data['materia'],
+            'grupo_id' => isset($data['grupo_id']) ? (int) $data['grupo_id'] : null,
+            'materia' => (string) ($data['materia'] ?? ''),
             'nombre' => (string) $data['nombre'],
-            'folio_codigo' => mb_strtoupper((string) $request->input('folio_codigo')),
+            'folio_codigo' => (string) ($data['folio_codigo'] ?? ''),
         ]);
-        $payload = $response->getData(true);
-        $payload['data']['home_url'] = route('student.home');
-
-        return $response->setData($payload);
     }
 
     private function joinAdditionalGroup(Request $request, array $student): JsonResponse
@@ -284,6 +306,9 @@ class StudentPortalController extends Controller
             return redirect()->route('student.entry');
         }
         $groups = $this->groups($request, $student);
+        if ($groups === []) {
+            return redirect()->route('student.entry');
+        }
         $filteredGroup = $this->groupForRequest($request, $student);
         $allGroups = $filteredGroup === null;
         $groupFilter = $filteredGroup['grupo_id'] ?? null;
@@ -508,6 +533,9 @@ class StudentPortalController extends Controller
         }
 
         $groups = $this->groups($request, $student);
+        if ($groups === []) {
+            return redirect()->route('student.entry');
+        }
         $filteredGroup = $this->groupForRequest($request, $student);
         $allGroups = $filteredGroup === null;
         $groupFilter = $filteredGroup['grupo_id'] ?? null;

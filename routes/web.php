@@ -153,6 +153,7 @@ Route::get('/guia-estilo', [GuiaEstiloController::class, 'index'])->name('guia-e
 Route::prefix('alumno')->name('student.')->middleware([VerifyStudentSession::class, NoStoreResponse::class])->group(function () {
     Route::get('/ingreso', [StudentPortalController::class, 'entry'])->name('entry');
     Route::post('/validar-folio', [StudentPortalController::class, 'validateFolio'])->name('validate-folio')->middleware('throttle:120,1');
+    Route::post('/ingresar-pin', [StudentPortalController::class, 'login'])->name('login')->middleware('throttle:student-entry');
     Route::post('/ingresar', [StudentPortalController::class, 'join'])->name('join')->middleware('throttle:student-entry');
     Route::post('/grupos', [StudentPortalController::class, 'joinGroup'])->name('groups.join')->middleware('throttle:student-entry');
     Route::get('/inicio', [StudentPortalController::class, 'home'])->name('home');

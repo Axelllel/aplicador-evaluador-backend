@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\LogoutController;
 use App\Http\Controllers\Api\MfaController;
 use App\Http\Controllers\Api\PinRecoveryController;
+use App\Http\Controllers\Api\StudentAccessController;
 use App\Http\Controllers\Api\StudentAttemptController;
 use App\Http\Controllers\Api\StudentDashboardController;
 use App\Http\Controllers\Api\StudentExamController;
@@ -33,6 +34,7 @@ Route::post('/v1/auth/login', [AuthController::class, 'login'])->middleware('thr
 Route::post('/v1/auth/register', [SupabaseAccountController::class, 'register'])->middleware('throttle:auth-register');
 Route::post('/v1/auth/recover', [SupabaseAccountController::class, 'recover'])->middleware('throttle:auth-recover');
 Route::middleware(NoStoreResponse::class)->group(function () {
+    Route::post('/v1/student/login', [StudentAccessController::class, 'store'])->middleware('throttle:student-entry');
     Route::post('/v1/grupos/unirse', [StudentJoinController::class, 'store'])->middleware('throttle:student-entry');
     Route::post('/v1/student/dashboard', [StudentDashboardController::class, 'show'])->middleware('throttle:student-entry');
     Route::post('/v1/student/exams/{examenId}/start', [StudentAttemptController::class, 'start'])
