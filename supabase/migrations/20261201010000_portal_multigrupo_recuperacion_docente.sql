@@ -14,9 +14,20 @@ CREATE OR REPLACE FUNCTION public.fn_actividades_portal_alumno(p_alumno bigint,p
 RETURNS TABLE(examen_id bigint,nombre varchar,disponible boolean,fecha_apertura timestamptz,
  fecha_cierre timestamptz,total_preguntas bigint,duracion_segundos bigint,grupo_id bigint,materia varchar)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $fn$
- SELECT e.*,g.grupo_id,g.materia FROM public.fn_grupos_portal_alumno(p_alumno) g
- CROSS JOIN LATERAL public.fn_examenes_portal_alumno_detalles(p_alumno,g.grupo_id) e
- WHERE p_grupo IS NULL OR g.grupo_id=p_grupo ORDER BY e.fecha_apertura,e.examen_id
+ -- Consulta autónoma: no requiere la función opcional de detalles de noviembre.
+ SELECT e.id,e.nombre,e.fecha_apertura<=now(),e.fecha_apertura,e.fecha_cierre,
+ datos.total,datos.duracion,g.grupo_id,g.materia
+ FROM public.fn_grupos_portal_alumno(p_alumno) g
+ JOIN public.examen e ON e.grupo_id=g.grupo_id
+ CROSS JOIN LATERAL (
+   SELECT count(*) AS total,coalesce(sum(greatest(ep.tiempo_segundos,0)),0) AS duracion
+   FROM public.apartado a JOIN public.examen_pregunta ep ON ep.apartado_id=a.id
+   WHERE a.examen_id=e.id
+ ) datos
+ WHERE (p_grupo IS NULL OR g.grupo_id=p_grupo)
+ AND g.activo AND e.publicado AND e.plataforma_permitida IN ('web','ambas')
+ AND e.fecha_cierre>now()
+ ORDER BY e.fecha_apertura,e.id
 $fn$;
 
 -- El docente verifica al alumno de SU grupo y solicita; no emite PIN ni se autoautoriza.
