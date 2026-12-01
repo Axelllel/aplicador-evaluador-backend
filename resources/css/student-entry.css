@@ -206,3 +206,5 @@ form label { display: block; font-size: 12px; font-weight: 600; margin-bottom: 9
 .recovery-page .card-footer {font-size:.75rem;}
 .recovery-page [hidden] {display:none!important;}
 @media(max-width:600px) {.recovery-page .card-content {padding:2rem 1.5rem;}}
+
+#success-home { text-decoration: none; }

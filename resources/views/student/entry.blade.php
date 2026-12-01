@@ -1,8 +1,8 @@
 {{--
 Archivo: entry.blade.php
 Módulo: resources/views/student
-Descripción: Ingreso de alumnos mediante folio/QR y nombre; usa la API existente.
-Nota: No crea cuentas ni autoriza intentos de examen.
+Descripción: Nombre o PIN antes de inscribir al alumno en su primer grupo.
+Nota: El perfil nuevo se confirma al inscribirse; conserva el PIN existente.
     Autor: Axel Rebollo Zeferino
     Creado: 22/11/2026
     Modificado: 22/11/2026 · Equipo BigBitByte · Revisión de integración
@@ -18,7 +18,8 @@ Nota: No crea cuentas ni autoriza intentos de examen.
     @vite('resources/css/ui-standards.css')
 </head>
 <body>
-<div class="portal" id="student-entry" data-join-url="{{ route('student.join') }}" data-validate-url="{{ route('student.validate-folio') }}">
+@php($enrolledStudent = $enrolledStudent ?? null)
+<div class="portal" id="student-entry" data-join-url="{{ route('student.join') }}" data-login-url="{{ route('student.login') }}" data-home-url="{{ route('student.home') }}" data-enrolled="{{ $enrolledStudent ? '1' : '0' }}">
     <div class="ambient ambient-one" aria-hidden="true"></div>
     <div class="ambient ambient-two" aria-hidden="true"></div>
     <div class="background-grid" aria-hidden="true"></div>
@@ -41,63 +42,71 @@ Nota: No crea cuentas ni autoriza intentos de examen.
             <div class="eyebrow"><span></span>TU SIGUIENTE GRAN IDEA EMPIEZA AQUÍ</div>
             <section class="entry-card" aria-label="Ingreso al grupo">
                 <div class="card-top-line"></div>
-                <div class="steps" aria-label="Proceso de ingreso en dos pasos">
-                    <div class="step active" id="step-indicator-1"><span class="step-number">1</span><span>Tu grupo</span></div>
+                <div class="steps" aria-label="Primero tu perfil y después tus grupos">
+                    <div class="step active" id="step-indicator-1"><span class="step-number">1</span><span>Tu perfil</span></div>
                     <div class="step-line" id="step-indicator-line"></div>
-                    <div class="step" id="step-indicator-2"><span class="step-number">2</span><span>Tu acceso</span></div>
+                    <div class="step" id="step-indicator-2"><span class="step-number">2</span><span>Tus grupos</span></div>
                 </div>
                 <div class="card-content" id="entry-step-one">
-                    <div class="welcome-icon" aria-hidden="true">▤</div>
+                    <div class="welcome-icon" aria-hidden="true">♙</div>
                     <div class="heading-block">
                         <h1>Bienvenido a <span>BigBitByte</span></h1>
-                        <p>Ingresa al grupo de tu docente</p>
+                        <p>Comienza con tu nombre y conecta con tu clase.</p>
+                    </div>
+                    <form id="student-form" novalidate>
+                        <label for="student-name">Nombre completo</label>
+                        <div class="input-wrap name-input" id="name-wrap">
+                            <input id="student-name" name="nombre" placeholder="Escribe tu nombre y apellidos" autocomplete="name" maxlength="150" value="{{ $enrolledStudent['nombre'] ?? '' }}" aria-describedby="name-hint name-feedback" required @readonly($enrolledStudent)>
+                        </div>
+                        <p class="field-hint" id="name-hint">Si es tu primera vez, después agregarás un grupo y recibirás tu PIN personal.</p>
+                        <p role="alert" class="entry-message" id="name-feedback" hidden></p>
+                        <button class="primary-button" type="submit" id="profile-continue">Continuar →</button>
+                    </form>
+                    <div class="separator"><span></span>¿Ya tienes un perfil?<span></span></div>
+                    <button type="button" class="secondary-button" id="mode-returning">Ya tengo mi PIN</button>
+                </div>
+                <div class="card-content" id="entry-step-pin" hidden>
+                    <div class="welcome-icon" aria-hidden="true">♢</div>
+                    <div class="heading-block"><h1>Entra con tu PIN</h1><p>Un solo acceso para todos tus grupos y resultados.</p></div>
+                    <form id="pin-form" novalidate>
+                        <label for="student-code">PIN personal</label>
+                        <div class="input-wrap name-input" id="code-wrap">
+                            <input id="student-code" name="codigo_acceso" placeholder="Ej. ABCD27" autocomplete="one-time-code" maxlength="6" autocapitalize="characters" spellcheck="false" aria-describedby="pin-hint pin-feedback" required>
+                        </div>
+                        <p class="field-hint" id="pin-hint">Escribe las 4 letras y 2 números que guardaste. No necesitas el folio para volver a entrar.</p>
+                        <p role="alert" class="entry-message" id="pin-feedback" hidden></p>
+                        <button class="primary-button" type="submit" id="pin-button">Entrar a mis grupos →</button>
+                    </form>
+                    <button type="button" class="back-button" id="pin-back">← Volver</button>
+                    <p class="transition-status">Si perdiste tu PIN, solicita a tu docente recuperar tu acceso.</p>
+                </div>
+                <div class="card-content" id="entry-step-two" hidden>
+                    <div class="welcome-icon" aria-hidden="true">▤</div>
+                    <div class="heading-block"><h1 id="group-title">Agrega tu primer grupo</h1><p id="group-introduction">Tu docente te compartirá el folio o un código QR.</p></div>
+                    <div class="group-info">
+                        <div class="group-icon" aria-hidden="true">♙</div>
+                        <div><span class="group-kicker">TU PERFIL</span><strong id="profile-name">{{ $enrolledStudent['nombre'] ?? '' }}</strong><span>El mismo perfil para todas tus clases.</span></div>
                     </div>
                     <form id="folio-form" novalidate>
                         <label for="folio">Folio del grupo</label>
                         <div class="input-wrap" id="folio-wrap">
                             <span aria-hidden="true">#</span>
-                            <input id="folio" name="folio" placeholder="Ej. BBB2026" autocomplete="off" maxlength="20" spellcheck="false" required>
+                            <input id="folio" name="folio_codigo" placeholder="Ej. BBB2026" autocomplete="off" maxlength="20" spellcheck="false" aria-describedby="folio-hint folio-feedback" required>
                         </div>
-                        <p class="field-hint">Para crear tu perfil necesitas el folio de tu primer grupo. Tu docente te lo compartirá.</p>
+                        <p class="field-hint" id="folio-hint">Necesitas un grupo para empezar. Confirmaremos tu perfil y te mostraremos tu PIN al unirte.</p>
                         <p role="alert" class="entry-message" id="folio-feedback" hidden></p>
-                        <button class="primary-button" type="submit">Continuar &nbsp; →</button>
+                        <button class="primary-button" type="submit" id="join-button">Crear perfil y unirme →</button>
                     </form>
                     <div class="separator"><span></span>o<span></span></div>
-                    <button type="button" class="secondary-button" id="scan-qr">▦ &nbsp; Escanear código QR</button>
-                    <p class="qr-caption">Otra forma de llegar al mismo lugar.</p>
-                </div>
-                <div class="card-content" id="entry-step-two" hidden>
-                    <div class="welcome-icon" aria-hidden="true">♙</div>
-                    <div class="heading-block"><h1>Identifícate</h1><p>Usa tu código para conservar tu perfil y tus resultados.</p></div>
-                    <div class="group-info">
-                        <div class="group-icon" aria-hidden="true">▤</div>
-                        <div>
-                            <span class="group-kicker">FOLIO DEL GRUPO</span>
-                            <strong id="folio-preview"></strong>
-                            <span>Grupo activo verificado en Supabase.</span>
-                        </div>
-                        <span class="verified" aria-hidden="true">✓</span>
-                    </div>
-                    <div class="entry-mode-switch" role="group" aria-label="Tipo de ingreso">
-                        <button type="button" id="mode-new" class="active" aria-pressed="true">Primera vez</button>
-                        <button type="button" id="mode-returning" aria-pressed="false">Ya tengo código</button>
-                    </div>
-                    <form id="student-form" novalidate>
-                        <div id="new-student-fields">
-                            <label for="student-name">Nombre completo <span class="required">*</span></label>
-                            <div class="input-wrap name-input" id="name-wrap"><input id="student-name" name="nombre" placeholder="Escribe tu nombre y apellidos" autocomplete="name" maxlength="150" value="{{ $enrolledStudent['nombre'] ?? '' }}" @readonly($enrolledStudent)></div>
-                            <p class="field-hint">Crearemos tu perfil y un código único para tus siguientes ingresos.</p>
-                        </div>
-                        <div id="returning-student-fields" hidden>
-                            <label for="student-code">Código de acceso</label>
-                            <div class="input-wrap name-input" id="code-wrap"><input id="student-code" name="codigo_acceso" placeholder="Ej. ABCD27" autocomplete="one-time-code" maxlength="6" autocapitalize="characters" spellcheck="false"></div>
-                            <p class="field-hint">Escribe el código de 4 letras y 2 números que guardaste.</p>
-                        </div>
-                        <p role="alert" class="entry-message" id="name-feedback" hidden></p>
-                        <button class="primary-button" type="submit" id="join-button">Unirme al grupo &nbsp; →</button>
+                    <button type="button" class="secondary-button" id="scan-qr">▦ Escanear código QR</button>
+                    <button type="button" class="back-button" id="back-button">← Editar mi nombre</button>
+                    @if ($enrolledStudent && $enrolledStudent['grupo_id'])
+                        <a class="back-button" href="{{ route('student.home') }}">Volver a mis grupos →</a>
+                    @endif
+                    <form method="POST" action="{{ route('student.leave') }}" id="entry-leave-form" @if (!$enrolledStudent) hidden @endif>
+                        @csrf
+                        <button class="back-button" type="submit">Salir de este perfil</button>
                     </form>
-                    <button type="button" class="back-button" id="back-button">← &nbsp; Volver</button>
-                    <p class="transition-status" id="transition-status">Tu código es personal. Guárdalo para volver a ingresar.</p>
                 </div>
                 <div class="card-content" id="entry-step-success" hidden>
                     <div class="welcome-icon success-icon" aria-hidden="true">✓</div>
@@ -108,14 +117,13 @@ Nota: No crea cuentas ni autoriza intentos de examen.
                     </div>
                     <div class="success-box"><span>Materia registrada</span><strong id="success-subject"></strong></div>
                     <div class="success-code" id="success-code-box" hidden>
-                        <span>Tu código personal</span>
+                        <span>Tu PIN personal</span>
                         <strong id="success-code"></strong>
-                        <button type="button" id="copy-code">Copiar código</button>
+                        <button type="button" id="copy-code">Copiar PIN</button>
                         <small>Guárdalo ahora. Por seguridad no volveremos a mostrarlo.</small>
                     </div>
-                    <p class="prototype-note">Ya puedes consultar los exámenes de tu grupo e iniciar los que estén disponibles.</p>
-                    <a class="primary-button" id="success-home" style="display:block;text-align:center;text-decoration:none;margin-top:14px" href="{{ route('student.home') }}">Ir al portal del estudiante →</a>
-                    <button class="secondary-button" type="button" id="reset-button">Volver al ingreso</button>
+                    <p class="prototype-note">Usa este mismo perfil para unirte a otros grupos desde tu portal.</p>
+                    <a class="primary-button" id="success-home" href="{{ route('student.home') }}">Ir al portal del estudiante →</a>
                 </div>
                 <div class="card-footer"><span aria-hidden="true">♢</span><span>Un espacio seguro para aprender y crear.</span></div>
             </section>
@@ -136,7 +144,7 @@ Nota: No crea cuentas ni autoriza intentos de examen.
         <button type="button" class="icon-button close-button" id="close-help" aria-label="Cerrar">✕</button>
         <div class="welcome-icon">?</div>
         <h2>Vamos paso a paso</h2>
-        <p>1. Solicita el folio o QR a tu docente.<br>2. Si es tu primera vez, registra tu nombre y guarda tu código.<br>3. En tus siguientes ingresos, usa el folio y tu código personal.</p>
+        <p>Primera vez: escribe tu nombre, agrega el folio o QR de tu primer grupo y guarda tu PIN.<br>Si ya tienes perfil: elige «Ya tengo mi PIN» para ver todos tus grupos sin volver a escribir un folio.</p>
         <div class="help-note">Usa el mismo PIN para todos tus grupos. Si lo pierdes, solicita a tu docente recuperar tu acceso; no crees otro perfil.</div>
         <button class="primary-button" type="button" id="help-ok">Entendido</button>
     </dialog>

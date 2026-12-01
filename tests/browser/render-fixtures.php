@@ -148,3 +148,5 @@ file_put_contents('public/qa-student-groups.html', view('student.home', [
         (object) ['examen_id' => 2, 'grupo_id' => 2, 'materia' => 'Matemáticas', 'nombre' => 'Álgebra', 'disponible' => true],
     ],
 ])->render());
+
+file_put_contents('public/qa-student-entry.html', view('student.entry', ['enrolledStudent' => null])->render());
