@@ -103,10 +103,6 @@ Nota: El perfil nuevo se confirma al inscribirse; conserva el PIN existente.
                     @if ($enrolledStudent && $enrolledStudent['grupo_id'])
                         <a class="back-button" href="{{ route('student.home') }}">Volver a mis grupos →</a>
                     @endif
-                    <form method="POST" action="{{ route('student.leave') }}" id="entry-leave-form" hidden>
-                        @csrf
-                        <button type="submit" class="back-button">Salir de este perfil</button>
-                    </form>
                     <form method="POST" action="{{ route('student.leave') }}" id="entry-leave-form" @if (!$enrolledStudent) hidden @endif>
                         @csrf
                         <button class="back-button" type="submit">Salir de este perfil</button>
