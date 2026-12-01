@@ -8,7 +8,7 @@
 --}}
 <x-layouts.panel :titulo="__('grupos.titulo')" :descripcion="__('grupos.descripcion')">
     <div class="tp-groups">
-        <div class="flex justify-end"><x-boton variante="secundario" :href="route('panel.pin.index')">Solicitudes de PIN</x-boton></div>
+        <div class="flex justify-end"><x-boton variante="secundario" :href="route('panel.pin.index')">Recuperar PIN</x-boton></div>
         <section class="tp-feature" aria-label="Organización de grupos">
             <div class="tp-feature-content">
                 <p class="tp-feature-label"><span aria-hidden="true"></span>TU ESPACIO PARA ENSEÑAR</p>

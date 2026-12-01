@@ -56,6 +56,8 @@ Route::middleware(NoStoreResponse::class)->group(function () {
 
 Route::middleware(VerifySupabaseToken::class)->group(function () {
     Route::get('/v1/support/pin-recovery', [PinRecoveryController::class, 'index']);
+    Route::post('/v1/teacher/groups/{grupoId}/students/{alumnoId}/pin-reset', [PinRecoveryController::class, 'resetByTeacher'])
+        ->whereNumber(['grupoId', 'alumnoId'])->middleware('throttle:5,1');
     Route::post('/v1/teacher/groups/{grupoId}/students/{alumnoId}/pin-recovery', [PinRecoveryController::class, 'teacherRequest'])
         ->whereNumber(['grupoId', 'alumnoId'])->middleware('throttle:5,1');
     Route::post('/v1/support/pin-recovery', [PinRecoveryController::class, 'store'])->middleware('throttle:5,1');

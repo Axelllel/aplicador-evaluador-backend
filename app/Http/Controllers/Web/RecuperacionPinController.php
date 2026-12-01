@@ -3,7 +3,7 @@
 /**
  * Archivo: RecuperacionPinController.php
  * Módulo: app/Http/Controllers/Web
- * Descripción: Solicitud docente y autorización independiente de recuperación del PIN.
+ * Descripción: El docente restablece el PIN confirmando el nombre del alumno de su grupo.
  * Autor: Axel Rebollo Zeferino
  * Creado: 01/12/2026
  * Modificado: 01/12/2026 · Axel Rebollo Zeferino · Entrega presencial del código
@@ -28,12 +28,15 @@ class RecuperacionPinController extends Controller
         private readonly ConsultasPanelService $consultas,
     ) {}
 
-    public function index(): View
+    public function index(Request $request): View
     {
-        $respuesta = $this->api->get('/support/pin-recovery');
-        abort_unless($respuesta->exitosa(), 503, 'No fue posible consultar las solicitudes. Intenta más tarde.');
+        $data = $request->validate(['grupo' => ['sometimes', 'nullable', 'integer', 'min:1']]);
+        $grupos = $this->consultas->grupos();
+        $grupo = isset($data['grupo']) ? $grupos->firstWhere('id', (int) $data['grupo']) : $grupos->first();
+        abort_if(isset($data['grupo']) && $grupo === null, 404);
+        $alumnos = $grupo ? $this->consultas->estudiantesDelGrupo((int) $grupo['id']) : collect();
 
-        return view('grupos.recuperaciones-pin', ['casos' => $respuesta->datos()]);
+        return view('grupos.recuperaciones-pin', compact('grupos', 'grupo', 'alumnos'));
     }
 
     public function create(int $grupo, int $alumno): View
@@ -46,18 +49,15 @@ class RecuperacionPinController extends Controller
         return view('grupos.recuperar-pin', ['grupo' => $actual, 'alumno' => $estudiante]);
     }
 
-    public function store(Request $request, int $grupo, int $alumno): RedirectResponse
+    public function store(Request $request, int $grupo, int $alumno): View|RedirectResponse
     {
-        $data = $request->validate([
-            'identidad_verificada' => ['required', 'accepted'],
-            'motivo' => ['required', 'string', 'min:10', 'max:1000'],
-        ]);
-        $respuesta = $this->api->post('/teacher/groups/'.$grupo.'/students/'.$alumno.'/pin-recovery', $data);
+        $data = $request->validate(['nombre_confirmacion' => ['required', 'string', 'min:2', 'max:150']]);
+        $respuesta = $this->api->post('/teacher/groups/'.$grupo.'/students/'.$alumno.'/pin-reset', $data);
         if (! $respuesta->exitosa()) {
             return $this->error($respuesta);
         }
 
-        return redirect()->route('panel.pin.index')->with('exito', 'Solicitud registrada. Una persona autorizadora distinta deberá aprobarla y entregar el nuevo PIN presencialmente.');
+        return view('grupos.pin-emitido', ['codigo' => $respuesta->dato('codigo_acceso'), 'alumnoId' => $respuesta->dato('alumno_id'), 'grupoId' => $grupo]);
     }
 
     public function authorizeRecovery(Request $request, int $caso): View|RedirectResponse
@@ -80,8 +80,8 @@ class RecuperacionPinController extends Controller
         }
 
         return $vuelta->with('error', match (true) {
-            $respuesta->esSinPermiso() => 'No tienes permiso para realizar esta recuperación. La autorización debe realizarla otra persona habilitada para soporte.',
-            $respuesta->esConflicto() => 'Ya existe una solicitud pendiente o este caso ya fue autorizado. Revisa las solicitudes antes de continuar.',
+            $respuesta->esSinPermiso() => 'No puedes restablecer el PIN de un alumno que no pertenece a tus grupos.',
+            $respuesta->esConflicto() => 'No se pudo renovar el PIN en este intento. Vuelve a intentarlo.',
             $respuesta->esDemasiadasPeticiones() => 'Has realizado varios intentos. Espera un minuto antes de continuar.',
             default => 'No fue posible procesar la recuperación. Intenta más tarde.',
         });

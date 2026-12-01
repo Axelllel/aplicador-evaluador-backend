@@ -27,6 +27,38 @@ class PinRecoveryController extends Controller
             ->header('Cache-Control', 'no-store');
     }
 
+    public function resetByTeacher(Request $request, int $grupoId, int $alumnoId, DatabaseUserContext $context, CredencialAlumnoService $credentials): JsonResponse
+    {
+        $data = $request->validate(['nombre_confirmacion' => ['required', 'string', 'min:2', 'max:150']]);
+        for ($attempt = 0; $attempt < 5; $attempt++) {
+            $pin = $credentials->generarCodigo();
+            try {
+                $row = $context->ejecutarComoDocente(fn () => DB::selectOne(
+                    'SELECT public.fn_restablecer_pin_docente(?::bigint,?::bigint,?::text,?::text) AS alumno_id',
+                    [$grupoId, $alumnoId, $data['nombre_confirmacion'], $credentials->hashCodigo($pin)],
+                ));
+
+                return response()->json(['data' => ['alumno_id' => (int) $row->alumno_id, 'codigo_acceso' => $pin]])
+                    ->header('Cache-Control', 'no-store');
+            } catch (QueryException $exception) {
+                $state = $exception->errorInfo[0] ?? '';
+                if ($state === '23505' && $attempt < 4) {
+                    continue;
+                }
+                if ($state === 'P1003') {
+                    $message = 'El nombre no coincide con el registrado para este alumno.';
+
+                    return response()->json(['message' => $message, 'errors' => ['nombre_confirmacion' => [$message]]], 422)
+                        ->header('Cache-Control', 'no-store');
+                }
+
+                return $this->error($exception);
+            }
+        }
+
+        return response()->json(['message' => 'No fue posible generar el PIN.'], 503)->header('Cache-Control', 'no-store');
+    }
+
     public function teacherRequest(Request $request, int $grupoId, int $alumnoId, DatabaseUserContext $context): JsonResponse
     {
         $data = $request->validate([

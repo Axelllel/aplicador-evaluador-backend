@@ -31,17 +31,29 @@ class RecuperacionPinWebTest extends TestCase
         ]]);
     }
 
-    public function test_solo_un_alumno_inscrito_del_docente_puede_solicitar_y_exige_verificacion(): void
+    public function test_el_docente_confirma_el_nombre_y_recibe_el_pin_sin_motivo_ni_segunda_persona(): void
     {
         $this->get('/grupos/1/alumnos')->assertOk()->assertSee('Recuperar acceso');
-        $this->get('/grupos/1/alumnos/14/recuperar-pin')->assertOk()->assertSee('Ana')->assertSee('Una persona autorizadora distinta');
+        $this->get('/grupos/1/alumnos/14/recuperar-pin')->assertOk()->assertSee('Ana')->assertSee('Generar nuevo PIN')
+            ->assertDontSee('name="motivo"', false)->assertDontSee('name="identidad_verificada"', false);
         $this->get('/grupos/99/alumnos/14/recuperar-pin')->assertNotFound();
         $this->get('/grupos/1/alumnos/99/recuperar-pin')->assertNotFound();
-        $this->post('/grupos/1/alumnos/14/recuperar-pin', ['motivo' => 'Se perdió el código'])->assertSessionHasErrors('identidad_verificada');
+        $this->post('/grupos/1/alumnos/14/recuperar-pin')->assertSessionHasErrors('nombre_confirmacion');
+        $this->assertSame([], $this->api->llamadasA('POST', '/teacher/groups/1/students/14/pin-reset'));
+        $this->api->responder('POST', '/teacher/groups/1/students/14/pin-reset', ['data' => ['alumno_id' => 14, 'codigo_acceso' => 'EFGH56']]);
+        $this->post('/grupos/1/alumnos/14/recuperar-pin', ['nombre_confirmacion' => 'Ana'])->assertOk()->assertSee('EFGH56')
+            ->assertHeader('Cache-Control', 'no-store, private')->assertSessionMissing('codigo_acceso');
+        $this->assertStringNotContainsString('EFGH56', json_encode(session()->all()));
         $this->assertSame([], $this->api->llamadasA('POST', '/teacher/groups/1/students/14/pin-recovery'));
-        $this->api->responder('POST', '/teacher/groups/1/students/14/pin-recovery', ['data' => ['caso_id' => 1]], 201);
-        $this->post('/grupos/1/alumnos/14/recuperar-pin', ['motivo' => 'Se perdió el código', 'identidad_verificada' => '1'])
-            ->assertRedirect(route('panel.pin.index'))->assertSessionHas('exito');
+        $this->get('/recuperacion-pin')->assertOk()->assertSee('Ana')->assertDontSee('Pendiente de autorización')->assertDontSee('EFGH56');
+        $this->get('/recuperacion-pin?grupo=99')->assertNotFound();
+    }
+
+    public function test_un_nombre_distinto_muestra_el_error_sin_emitir_pin(): void
+    {
+        $this->api->responder('POST', '/teacher/groups/1/students/14/pin-reset', ['errors' => ['nombre_confirmacion' => ['El nombre no coincide con el registrado para este alumno.']]], 422);
+        $this->from('/grupos/1/alumnos/14/recuperar-pin')->post('/grupos/1/alumnos/14/recuperar-pin', ['nombre_confirmacion' => 'Otra persona'])
+            ->assertRedirect('/grupos/1/alumnos/14/recuperar-pin')->assertSessionHasErrors('nombre_confirmacion');
     }
 
     public function test_entrega_el_pin_solo_en_la_respuesta_y_no_lo_guarda_en_sesion(): void
@@ -59,6 +71,6 @@ class RecuperacionPinWebTest extends TestCase
     {
         $this->api->responder('POST', '/support/pin-recovery/1/authorize', ['message' => 'Operación no disponible'], 403);
         $this->from('/recuperacion-pin')->post('/recuperacion-pin/1/autorizar', ['entrega_presencial' => '1'])
-            ->assertRedirect('/recuperacion-pin')->assertSessionHas('error', fn ($value) => str_contains($value, 'otra persona'));
+            ->assertRedirect('/recuperacion-pin')->assertSessionHas('error', fn ($value) => str_contains($value, 'no pertenece a tus grupos'));
     }
 }
