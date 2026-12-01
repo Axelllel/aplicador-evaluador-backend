@@ -1,9 +1,9 @@
 name: Backend y cobertura
 on:
   pull_request:
-    branches: [main, staging]
+    branches: [main, develop]
   push:
-    branches: [main, staging, feat/complete-manual-requirements]
+    branches: [main, develop, feat/complete-manual-requirements]
 permissions:
   contents: read
 concurrency:

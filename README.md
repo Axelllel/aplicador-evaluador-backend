@@ -1,3 +1,31 @@
+# BigBitByte · Backend y base de datos
+
+API web/móvil y portal web de BigBitByte, con Laravel y PostgreSQL/Supabase.
+
+## Seguimiento del proyecto
+
+[Tablero de actividades y avances](https://github.com/users/Axelllel/projects/1) (requiere acceso al proyecto privado). Incluye los PR integrados como evidencia; las fechas Created y Closed corresponden a los registros reales de GitHub. La aceptación funcional y las migraciones ejecutadas se verifican por separado.
+
+## Ramas y despliegue
+
+- `main`: rama estable.
+- `develop`: integración del trabajo y origen del despliegue de pruebas en Render; sustituye a `staging`.
+- `feature/*`, `feat/*` y `fix/*`: cambios concretos mediante PR hacia `develop`.
+
+GitHub Actions ejecuta las comprobaciones en PR y pushes a `main` y `develop`. Render conserva la URL https://bigbitbyte-staging-api.onrender.com; cambiar la rama no cambia la dirección usada por los clientes.
+
+Si tu copia local todavía tiene la rama `staging`, guarda primero tus cambios y ejecuta:
+
+```bash
+git fetch origin
+git branch -m staging develop
+git branch --set-upstream-to=origin/develop develop
+```
+
+Para trabajo nuevo: crear una rama desde `develop`, abrir el PR a `develop` y vincularlo al tablero. Asignar responsables, prioridad y fechas planificadas de acuerdo con el equipo.
+
+---
+
 <p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
 
 <p align="center">
