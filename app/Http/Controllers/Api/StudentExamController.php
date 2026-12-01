@@ -206,7 +206,20 @@ class StudentExamController extends Controller
             return $this->sqlError($e);
         }
 
-        return response()->json(['data' => json_decode($row->data, true)]);
+        $resumen = json_decode($row->data, true);
+        try {
+            $revision = DB::selectOne('SELECT public.fn_revision_portal_alumno(CAST(? AS uuid)) AS data', [$input['token_sesion']]);
+            $detalle = json_decode($revision->data, true);
+        } catch (QueryException $e) {
+            if (($e->errorInfo[0] ?? '') !== '42883') {
+                return $this->sqlError($e);
+            }
+            $detalle = [];
+        }
+
+        return response()->json(['data' => array_replace(
+            ['detalle_disponible' => false], $detalle, $resumen,
+        )]);
     }
 
     public function incident(Request $request): JsonResponse

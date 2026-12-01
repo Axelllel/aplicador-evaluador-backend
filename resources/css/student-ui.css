@@ -804,3 +804,7 @@ body{font-family:'DM Sans',Arial,sans-serif;margin:0;}
   .sh-account-toggle { gap: 4px; }
 }
 @media(max-width:740px){.bbb-list,.bbb-scores-grid{grid-template-columns:1fr}.bbb-modal-content{padding:23px 19px}.bbb-modal-facts{grid-template-columns:1fr}.bbb-match-row{grid-template-columns:1fr;gap:7px}.bbb-modal-actions{justify-content:stretch}.bbb-modal-actions>*{flex:1}.sh-sidebar{width:235px}.sh-main{padding:22px 18px}.bbb-top-controls .bbb-theme-label{display:none}}
+
+/* Respuestas publicadas: conserva saltos de línea y código sin desbordar en móvil. */
+.sg-answer-text { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; color: var(--sh-text); line-height: 1.7; }
+.sg-question-feedback > div { min-width: 0; width: 100%; }

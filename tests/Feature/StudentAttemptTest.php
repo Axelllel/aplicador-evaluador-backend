@@ -82,4 +82,15 @@ class StudentAttemptTest extends TestCase
         $this->postJson('/api/v1/student/attempts/questions', ['alumno_id' => 14, 'token_sesion' => 'invalid'])
             ->assertUnprocessable()->assertJsonValidationErrors('token_sesion');
     }
+
+    public function test_result_keeps_the_summary_and_adds_question_details(): void
+    {
+        $token = '11111111-1111-4111-8111-111111111111';
+        DB::shouldReceive('selectOne')->once()->with('SELECT public.fn_resultado_alumno(CAST(? AS uuid)) AS data', [$token])
+            ->andReturn((object) ['data' => json_encode(['calificacion' => 8, 'estado' => 'final'])]);
+        DB::shouldReceive('selectOne')->once()->with('SELECT public.fn_revision_portal_alumno(CAST(? AS uuid)) AS data', [$token])
+            ->andReturn((object) ['data' => json_encode(['detalle_disponible' => true, 'preguntas' => [['respuesta_texto' => 'Respuesta propia', 'puntaje' => 80]]])]);
+        $this->postJson('/api/v1/student/attempts/result', ['token_sesion' => $token])->assertOk()
+            ->assertJsonPath('data.calificacion', 8)->assertJsonPath('data.preguntas.0.respuesta_texto', 'Respuesta propia');
+    }
 }

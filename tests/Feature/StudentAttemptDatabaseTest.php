@@ -55,7 +55,7 @@ class StudentAttemptDatabaseTest extends TestCase
                 '20261026213000_restringir_acceso_directo.sql', '20261026214000_rls_docente_grupo_pregunta.sql',
                 '20261026214500_rls_fase2_tablas_restantes.sql', '20261030010000_flujo_examen_evaluacion.sql',
                 '20261109100000_examenes_publicados_portal_alumno.sql', '20261109120000_revision_y_resultados_portal_alumno.sql',
-                '20261109150000_credencial_alumno_pin.sql', '20261120200000_inicio_intento_movil_pin.sql', '20261120130000_asistencia_ia_groq.sql', '20261123010000_control_tiempo_intentos.sql', '20261123020000_recuperacion_pin_controlada.sql', '20261123030000_calificacion_en_segundo_plano.sql', '20261123040000_administracion_controlada.sql', '20261123050000_revocacion_sesiones_docente.sql', '20261124010000_calificacion_relacion_columnas.sql', '20261124020000_gestion_grupos_alumnos.sql', '20261123060000_evidencia_incidencias.sql'] as $file) {
+                '20261109140000_historial_entregas_portal_alumno.sql', '20261109150000_credencial_alumno_pin.sql', '20261120200000_inicio_intento_movil_pin.sql', '20261120130000_asistencia_ia_groq.sql', '20261123010000_control_tiempo_intentos.sql', '20261123020000_recuperacion_pin_controlada.sql', '20261123030000_calificacion_en_segundo_plano.sql', '20261123040000_administracion_controlada.sql', '20261123050000_revocacion_sesiones_docente.sql', '20261124010000_calificacion_relacion_columnas.sql', '20261124020000_gestion_grupos_alumnos.sql', '20261123060000_evidencia_incidencias.sql', '20261130020000_detalle_resultados_alumno.sql'] as $file) {
                 $sql = file_get_contents(base_path('supabase/migrations/'.$file));
                 if ($file === '20261025194447_seguridad_roles.sql' && $this->admin->query("SELECT 1 FROM pg_roles WHERE rolname='laravel_app'")->fetchColumn()) {
                     $sql = str_replace('CREATE ROLE laravel_app', 'ALTER ROLE laravel_app', $sql);
@@ -509,7 +509,10 @@ INSERT INTO public.examen_pregunta(id,apartado_id,pregunta_id,tiempo_segundos,po
         $this->postJson('/api/v2/student/attempts/result', ['token_sesion' => $token])->assertForbidden();
         $this->admin->exec("UPDATE public.examen SET resultado_visible='aproximado' WHERE id=1");
         $this->postJson('/api/v2/student/attempts/result', ['token_sesion' => $token])
-            ->assertOk()->assertJsonPath('data.calificacion', 8.5)->assertJsonPath('data.estado', 'aproximado');
+            ->assertOk()->assertJsonPath('data.calificacion', 8.5)->assertJsonPath('data.estado', 'aproximado')
+            ->assertJsonPath('data.preguntas.0.puntaje', 85)
+            ->assertJsonPath('data.preguntas.0.estado_calificacion', 'provisional')
+            ->assertJsonPath('data.preguntas.0.respuesta_texto', 'Valor modificable');
         $this->admin->exec("UPDATE public.examen SET resultado_visible='final' WHERE id=1");
         $this->postJson('/api/v2/student/attempts/result', ['token_sesion' => $token])->assertForbidden();
     }
@@ -895,5 +898,32 @@ INSERT INTO public.solicitud_ia(id,docente_id,tipo,huella,modelo,respuesta_id,re
         $this->postJson('/api/v2/student/attempts/questions', ['token_sesion' => $token])->assertOk()->assertJsonMissingPath('data.preguntas.0.enunciado');
         $this->postJson('/api/v1/student/attempts/questions', ['token_sesion' => $token])->assertConflict()->assertJsonPath('code', 'UPGRADE_REQUIRED');
         $this->postJson('/api/v1/student/attempts/answers', ['token_sesion' => $token, 'examen_pregunta_id' => 1, 'respuesta_texto' => 'Intento de eludir el control'])->assertConflict()->assertJsonPath('code', 'QUESTION_NOT_OPEN');
+    }
+
+    public function test_published_results_include_own_answers_for_mobile_and_web_without_disclosing_other_students_or_keys(): void
+    {
+        $this->fixture();
+        $token = $this->postJson('/api/v1/student/exams/1/start', $this->credentials())->assertCreated()->json('data.token_sesion');
+        $this->postJson('/api/v1/student/attempts/answers', ['token_sesion' => $token, 'examen_pregunta_id' => 1, 'respuesta_texto' => 'Mi respuesta guardada'])->assertOk();
+        $this->postJson('/api/v1/student/attempts/finish', ['token_sesion' => $token])->assertOk();
+        $this->admin->exec("UPDATE public.respuesta_alumno SET calificacion_final=80, revisada_manual=true;
+            UPDATE public.examen SET resultado_visible='final' WHERE id=1;
+            INSERT INTO public.intento_examen(examen_id,alumno_id,estado,fecha_entrega) VALUES(1,15,'finalizado',now());");
+        $otherAttempt = (int) $this->admin->query('SELECT id FROM public.intento_examen WHERE alumno_id=15')->fetchColumn();
+        foreach (['v1', 'v2'] as $version) {
+            $this->postJson('/api/'.$version.'/student/attempts/result', ['token_sesion' => $token, 'alumno_id' => 15])
+                ->assertOk()->assertJsonPath('data.calificacion', 8)->assertJsonPath('data.detalle_disponible', true)
+                ->assertJsonCount(1, 'data.preguntas')->assertJsonPath('data.preguntas.0.respuesta_texto', 'Mi respuesta guardada')
+                ->assertJsonPath('data.preguntas.0.puntaje', 80)->assertJsonPath('data.preguntas.0.ponderacion', 100)
+                ->assertJsonMissingPath('data.preguntas.0.respuesta_modelo')->assertDontSee('Un valor modificable.');
+        }
+        $this->withSession(['bbb.student' => ['alumno_id' => 14, 'credencial_version' => 1, 'grupo_id' => 1, 'materia' => 'Curso', 'nombre' => 'Alumno']]);
+        $this->postJson('/alumno/api/resultado?intento=1')->assertOk()
+            ->assertJsonPath('data.preguntas.0.respuesta_texto', 'Mi respuesta guardada');
+        $this->postJson('/alumno/api/resultado?intento='.$otherAttempt)->assertNotFound();
+        $this->admin->exec("UPDATE public.examen SET resultado_visible='oculto' WHERE id=1");
+        $this->postJson('/alumno/api/resultado?intento=1')->assertOk()->assertJsonPath('data.detalle_disponible', false)
+            ->assertJsonMissingPath('data.preguntas.0.respuesta_texto')->assertJsonMissingPath('data.preguntas.0.puntaje');
+        $this->postJson('/api/v2/student/attempts/result', ['token_sesion' => $token])->assertForbidden();
     }
 }

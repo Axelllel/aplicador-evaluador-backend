@@ -132,3 +132,8 @@ foreach (['first' => [$bankQuestions, 1], 'second' => [$bankQuestions, 2], 'empt
         'preguntas' => app(PaginadorPanel::class)->paginar($rows, $page),
     ])->render());
 }
+
+file_put_contents('public/qa-student-results.html', view('student.grades', [
+    'student' => $student, 'groups' => [1 => $student], 'status' => null, 'resultGroup' => $student,
+    'attempt' => $attempt + ['finished' => true, 'nombre' => 'Conceptos básicos'],
+])->render());

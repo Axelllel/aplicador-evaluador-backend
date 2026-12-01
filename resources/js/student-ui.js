@@ -423,6 +423,19 @@ if (root) {
       title.textContent = 'El resultado aún no está publicado';
       description.textContent = 'La calificación aparecerá cuando tu docente habilite el resultado y termine la revisión correspondiente.';
     };
+    const answerMarkup = question => {
+      if (!Object.hasOwn(question, 'respuesta_texto')) return '';
+      let answer = question.respondida === false ? 'Sin responder.' : String(question.respuesta_texto ?? '');
+      if (question.tipo === 'relacion_columnas' && question.respondida !== false) {
+        try {
+          const pairs = JSON.parse(answer);
+          if (Array.isArray(pairs)) answer = pairs.map((value, i) => `${question.conceptos?.[i] ?? `Elemento ${i + 1}`} → ${value || 'Sin seleccionar'}`).join('\n');
+          else if (pairs && typeof pairs === 'object') answer = Object.entries(pairs).map(([left, right]) => `${left} → ${right}`).join('\n');
+        } catch { /* Las respuestas antiguas guardadas como texto siguen siendo legibles. */ }
+      }
+      const weight = question.ponderacion == null ? '' : `<p>Ponderación: ${esc(question.ponderacion)} %</p>`;
+      return `<div class="sg-question-feedback"><div><strong>Tu respuesta</strong><pre class="sg-answer-text">${esc(answer || 'Sin respuesta registrada.')}</pre>${weight}</div></div>`;
+    };
     request(urls.result).then(data=>{
       const visible = data.calificacion != null;
       if (data.nombre) $('bbb-result-exam-name').textContent = data.nombre;
@@ -446,13 +459,15 @@ if (root) {
       const pending=Math.max(0,data.total_preguntas-data.calificadas);
       $('bbb-graded-pending').textContent=pending?`${pending} preguntas pendientes de revisión`:'Revisión completada';
       $('bbb-graded-progress').style.width=`${data.total_preguntas?100*data.calificadas/data.total_preguntas:0}%`;
+      const hasDetail = Array.isArray(data.preguntas) && data.preguntas.every(question => Object.hasOwn(question, 'respuesta_texto'));
+      $('bbb-result-detail-note').hidden = !visible || hasDetail;
       if (Array.isArray(data.preguntas)) {
         const groups = {objective: [], manual: []};
         data.preguntas.forEach((question, index) => {
-          const group = question.tipo === 'opcion_multiple' ? 'objective' : 'manual';
+          const group = ['opcion_multiple', 'relacion_columnas'].includes(question.tipo) ? 'objective' : 'manual';
           const label = !visible ? 'Pendiente de publicación' : question.respondida === false
-            ? 'Sin responder · 0/100' : question.puntaje == null ? 'Pendiente de revisión' : `${question.puntaje}/100`;
-          groups[group].push(`<article class="sg-question"><div class="sg-question-top"><span class="sg-question-number">${index + 1}</span><div><h4>Pregunta ${index + 1}</h4><span class="sg-question-type">${esc(typeNames[question.tipo] ?? question.tipo)}</span></div><span class="sg-question-points ${!visible || question.puntaje == null ? 'sg-ungraded' : ''}">${esc(label)}</span></div><p class="sg-question-prompt">${esc(question.enunciado)}</p></article>`);
+            ? 'Sin responder · 0/100' : question.puntaje == null ? 'Pendiente de revisión' : `${question.puntaje}/100${question.estado_calificacion === 'provisional' ? ' · Provisional' : ''}`;
+          groups[group].push(`<article class="sg-question"><div class="sg-question-top"><span class="sg-question-number">${index + 1}</span><div><h4>Pregunta ${index + 1}</h4><span class="sg-question-type">${esc(typeNames[question.tipo] ?? question.tipo)}</span></div><span class="sg-question-points ${!visible || question.puntaje == null ? 'sg-ungraded' : ''}">${esc(label)}</span></div><p class="sg-question-prompt">${esc(question.enunciado)}</p>${visible ? answerMarkup(question) : ''}</article>`);
         });
         for (const [group, cards] of Object.entries(groups)) {
           $(`bbb-${group}-count`).textContent = cards.length;
