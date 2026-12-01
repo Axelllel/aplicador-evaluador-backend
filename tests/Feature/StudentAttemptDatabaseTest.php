@@ -174,7 +174,9 @@ class StudentAttemptDatabaseTest extends TestCase
             ->assertJsonMissingPath('data.codigo_acceso')->json('data.caso_id');
         $this->postJson('/api/v1/teacher/groups/1/students/14/pin-recovery', $data)->assertConflict();
         $this->getJson('/api/v1/support/pin-recovery')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.puede_autorizar', false);
-        $this->postJson('/api/v1/support/pin-recovery/'.$case.'/authorize')->assertForbidden();
+        $this->postJson('/api/v1/support/pin-recovery/'.$case.'/authorize')->assertConflict()->assertJsonMissingPath('data.codigo_acceso');
+        $this->assertSame(1, (int) $this->admin->query('SELECT version FROM public.credencial_alumno WHERE alumno_id=14')->fetchColumn());
+        $this->assertNull($this->admin->query('SELECT autorizado_en FROM public.recuperacion_pin')->fetchColumn());
         $this->actingAs((new Docente)->forceFill(['id' => $other]));
         $this->postJson('/api/v1/teacher/groups/1/students/15/pin-recovery', $data)->assertForbidden();
         $this->getJson('/api/v1/support/pin-recovery')->assertOk()->assertJsonPath('data.0.puede_autorizar', true);
