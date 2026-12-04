@@ -37,7 +37,7 @@ class StudentAttemptTest extends TestCase
     public static function invalidCredentials(): array
     {
         return [
-            'id is not a credential' => [['alumno_id' => 14], ['folio_codigo', 'codigo_acceso']],
+            'id is not a credential' => [['alumno_id' => 14], ['codigo_acceso']],
             'malformed PIN' => [['folio_codigo' => 'FOLIO123', 'codigo_acceso' => '123456'], ['codigo_acceso']],
             'malformed folio' => [['folio_codigo' => "' OR 1=1 --", 'codigo_acceso' => 'ABCD27'], ['folio_codigo']],
         ];

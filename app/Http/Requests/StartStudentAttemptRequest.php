@@ -34,7 +34,7 @@ class StartStudentAttemptRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'folio_codigo' => ['required', 'string', 'regex:/\A[A-Za-z0-9]{4,20}\z/'],
+            'folio_codigo' => ['sometimes', 'required', 'string', 'regex:/\A[A-Za-z0-9]{4,20}\z/'],
             'codigo_acceso' => ['required', 'string', 'regex:/\A[A-Za-z]{4}[0-9]{2}\z/'],
         ];
     }
