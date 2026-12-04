@@ -14,14 +14,14 @@ class StudentDashboardController extends Controller
     public function show(Request $request, CredencialAlumnoService $credenciales): JsonResponse
     {
         $datos = $request->validate([
-            'folio_codigo' => ['required', 'string', 'regex:/\A[A-Za-z0-9]{4,20}\z/'],
+            'folio_codigo' => ['sometimes', 'required', 'string', 'regex:/\A[A-Za-z0-9]{4,20}\z/'],
             'codigo_acceso' => ['required', 'string', 'regex:/\A[A-Za-z]{4}[0-9]{2}\z/'],
         ]);
 
         try {
             $fila = DB::selectOne(
                 'SELECT public.fn_panel_alumno_movil(CAST(? AS text), CAST(? AS text)) AS data',
-                [mb_strtoupper($datos['folio_codigo']), $credenciales->hashCodigo($datos['codigo_acceso'])],
+                [isset($datos['folio_codigo']) ? mb_strtoupper($datos['folio_codigo']) : null, $credenciales->hashCodigo($datos['codigo_acceso'])],
                 false,
             );
         } catch (QueryException $exception) {

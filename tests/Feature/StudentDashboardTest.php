@@ -56,10 +56,10 @@ class StudentDashboardTest extends TestCase
         ])->assertUnauthorized()->assertJsonPath('message', 'El código personal no es válido.');
     }
 
-    public function test_el_panel_exige_folio_y_pin(): void
+    public function test_el_panel_exige_pin(): void
     {
         DB::shouldReceive('selectOne')->never();
         $this->postJson('/api/v1/student/dashboard', ['alumno_id' => 14])
-            ->assertUnprocessable()->assertJsonValidationErrors(['folio_codigo', 'codigo_acceso']);
+            ->assertUnprocessable()->assertJsonValidationErrors('codigo_acceso');
     }
 }

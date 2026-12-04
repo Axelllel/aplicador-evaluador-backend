@@ -3,7 +3,7 @@
 /**
  * Archivo: StudentAttemptController.php
  * Módulo: API de alumnos
- * Descripción: Inicia o recupera un intento móvil mediante folio y PIN, sin cookies.
+ * Descripción: Inicia o recupera un intento móvil mediante PIN con folio opcional, sin cookies.
  * Autor: Axel Rebollo Zeferino
  * Creado: 20/11/2026
  */
@@ -27,7 +27,7 @@ class StudentAttemptController extends Controller
         try {
             $intento = DB::selectOne(
                 'SELECT * FROM public.fn_iniciar_intento_movil(CAST(? AS text), CAST(? AS text), CAST(? AS bigint))',
-                [mb_strtoupper($datos['folio_codigo']), $credenciales->hashCodigo($datos['codigo_acceso']), $examenId],
+                [isset($datos['folio_codigo']) ? mb_strtoupper($datos['folio_codigo']) : null, $credenciales->hashCodigo($datos['codigo_acceso']), $examenId],
                 false,
             );
         } catch (QueryException $exception) {

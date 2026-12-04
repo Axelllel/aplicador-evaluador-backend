@@ -55,7 +55,7 @@ class StudentAttemptDatabaseTest extends TestCase
                 '20261026213000_restringir_acceso_directo.sql', '20261026214000_rls_docente_grupo_pregunta.sql',
                 '20261026214500_rls_fase2_tablas_restantes.sql', '20261030010000_flujo_examen_evaluacion.sql',
                 '20261109100000_examenes_publicados_portal_alumno.sql', '20261109120000_revision_y_resultados_portal_alumno.sql',
-                '20261109140000_historial_entregas_portal_alumno.sql', '20261109150000_credencial_alumno_pin.sql', '20261120200000_inicio_intento_movil_pin.sql', '20261120130000_asistencia_ia_groq.sql', '20261123010000_control_tiempo_intentos.sql', '20261123020000_recuperacion_pin_controlada.sql', '20261123030000_calificacion_en_segundo_plano.sql', '20261123040000_administracion_controlada.sql', '20261123050000_revocacion_sesiones_docente.sql', '20261124010000_calificacion_relacion_columnas.sql', '20261124020000_gestion_grupos_alumnos.sql', '20261123060000_evidencia_incidencias.sql', '20261130020000_detalle_resultados_alumno.sql', '20261201010000_portal_multigrupo_recuperacion_docente.sql', '20261201020000_ingreso_alumno_solo_pin.sql', '20261201030000_restablecer_pin_docente_nombre.sql'] as $file) {
+                '20261109140000_historial_entregas_portal_alumno.sql', '20261109150000_credencial_alumno_pin.sql', '20261120200000_inicio_intento_movil_pin.sql', '20261120130000_asistencia_ia_groq.sql', '20261123010000_control_tiempo_intentos.sql', '20261123020000_recuperacion_pin_controlada.sql', '20261123030000_calificacion_en_segundo_plano.sql', '20261123040000_administracion_controlada.sql', '20261123050000_revocacion_sesiones_docente.sql', '20261124010000_calificacion_relacion_columnas.sql', '20261124020000_gestion_grupos_alumnos.sql', '20261123060000_evidencia_incidencias.sql', '20261130020000_detalle_resultados_alumno.sql', '20261201010000_portal_multigrupo_recuperacion_docente.sql', '20261201020000_ingreso_alumno_solo_pin.sql', '20261201030000_restablecer_pin_docente_nombre.sql', '20261204010000_examen_movil_sin_folio.sql'] as $file) {
                 $sql = file_get_contents(base_path('supabase/migrations/'.$file));
                 if ($file === '20261025194447_seguridad_roles.sql' && $this->admin->query("SELECT 1 FROM pg_roles WHERE rolname='laravel_app'")->fetchColumn()) {
                     $sql = str_replace('CREATE ROLE laravel_app', 'ALTER ROLE laravel_app', $sql);
@@ -144,7 +144,7 @@ class StudentAttemptDatabaseTest extends TestCase
         // Reproduce el entorno que no tiene la migración opcional de detalles.
         $this->assertNull($this->admin->query("SELECT to_regprocedure('public.fn_examenes_portal_alumno_detalles(bigint,bigint)')")->fetchColumn());
         $this->admin->exec('INSERT INTO public.alumno_grupo(alumno_id,grupo_id) VALUES(14,2)');
-        $dashboard = $this->postJson('/api/v1/student/dashboard', $this->credentials())->assertOk();
+        $dashboard = $this->postJson('/api/v1/student/dashboard', ['codigo_acceso' => 'abcd27'])->assertOk();
         $dashboard->assertJsonCount(2, 'data.grupos')->assertJsonCount(2, 'data.examenes');
         $this->assertEqualsCanonicalizing([1, 2], array_column($dashboard->json('data.examenes'), 'grupo_id'));
         $otherFolio = $this->credentials();
@@ -336,7 +336,7 @@ INSERT INTO public.pregunta(id,docente_id,tipo,enunciado,respuesta_modelo,opcion
 (3,'".self::TEACHER."','programacion','Escribe código.','Referencia reservada.',null);
 INSERT INTO public.apartado(id,examen_id,tipo,cantidad_preguntas) VALUES(2,1,'opcion_multiple',1),(3,1,'programacion',1);
 INSERT INTO public.examen_pregunta(id,apartado_id,pregunta_id,tiempo_segundos,ponderacion,respuesta_modelo_snapshot) VALUES(2,2,2,60,25,'A'),(3,3,3,60,25,'Referencia reservada.');");
-        $first = $this->postJson('/api/v1/student/exams/1/start', $this->credentials())->assertCreated()->json('data');
+        $first = $this->postJson('/api/v1/student/exams/1/start', ['codigo_acceso' => 'abcd27'])->assertCreated()->json('data');
         $before = $this->postJson('/api/v2/student/attempts/questions', ['token_sesion' => $first['token_sesion']])->assertOk()->json('data.preguntas');
         $code = "print(\"México\");\n// Código guardado sin cambios";
         foreach ([2 => 'B', 3 => $code] as $question => $answer) {
@@ -347,7 +347,8 @@ INSERT INTO public.examen_pregunta(id,apartado_id,pregunta_id,tiempo_segundos,po
         $statement = $this->admin->prepare('INSERT INTO public.respuesta_alumno(intento_id,examen_pregunta_id,respuesta_texto) VALUES(?,1,?)');
         $statement->execute([$other, 'Respuesta privada de otro alumno.']);
 
-        $this->postJson('/api/v1/student/exams/1/start', $this->credentials())->assertOk()->assertJsonPath('data.reanudado', true);
+        $this->postJson('/api/v1/student/exams/1/start', ['codigo_acceso' => 'abcd27'])->assertOk()
+            ->assertJsonPath('data.reanudado', true)->assertJsonPath('data.token_sesion', $first['token_sesion']);
         $response = $this->postJson('/api/v2/student/attempts/questions', ['token_sesion' => $first['token_sesion']])
             ->assertOk()->assertJsonPath('data.respuestas.2', 'B')->assertJsonPath('data.respuestas.3', $code)
             ->assertJsonMissingPath('data.respuestas.1')
@@ -439,6 +440,8 @@ INSERT INTO public.examen_pregunta(id,apartado_id,pregunta_id,tiempo_segundos,po
     {
         $this->fixture();
         $this->postJson('/api/v1/student/exams/1/start', array_replace($this->credentials(), ['folio_codigo' => 'OTRO123']))->assertNotFound();
+        $this->postJson('/api/v1/student/exams/2/start', ['codigo_acceso' => 'abcd27'])->assertNotFound()
+            ->assertJsonMissingPath('data.token_sesion');
         $this->postJson('/api/v1/student/exams/999/start', $this->credentials())->assertNotFound();
         $this->postJson('/api/v1/student/exams/1/start', $this->credentials())->assertCreated();
         $this->admin->exec('DELETE FROM public.alumno_grupo WHERE alumno_id=14');
