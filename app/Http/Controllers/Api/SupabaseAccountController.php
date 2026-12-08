@@ -78,7 +78,15 @@ class SupabaseAccountController extends Controller
 
     public function recover(Request $request): JsonResponse
     {
-        $data = $request->validate(['email' => ['required', 'email', 'max:150'], 'web_redirect' => ['sometimes', 'boolean']]);
+        $data = $request->validate([
+            'email' => ['required', 'email', 'max:150'],
+            'web_redirect' => ['sometimes', 'boolean'],
+            'code_challenge' => ['sometimes', 'string', 'regex:/^[A-Za-z0-9_-]{43}$/D'],
+        ]);
+        $payload = ['email' => $data['email']];
+        if (isset($data['code_challenge'])) {
+            $payload += ['code_challenge' => $data['code_challenge'], 'code_challenge_method' => 's256'];
+        }
         $url = config('services.supabase.url');
         $key = config('services.supabase.key');
         if (! $url || ! $key) {
@@ -86,7 +94,7 @@ class SupabaseAccountController extends Controller
         }
         try {
             $response = Http::acceptJson()->withHeaders(['apikey' => $key])->timeout(10)
-                ->post(rtrim($url, '/').'/auth/v1/recover'.(! empty($data['web_redirect']) ? '?'.http_build_query(['redirect_to' => config('services.supabase.password_reset_url')]) : ''), ['email' => $data['email']]);
+                ->post(rtrim($url, '/').'/auth/v1/recover'.(! empty($data['web_redirect']) ? '?'.http_build_query(['redirect_to' => config('services.supabase.password_reset_url')]) : ''), $payload);
         } catch (Throwable $e) {
             return response()->json(['message' => 'Servicio Auth no disponible.'], 503);
         }
