@@ -22,10 +22,13 @@ class TeacherEvaluationController extends Controller
         if (! $this->ownGroup($request, $groupId)) {
             return response()->json(['message' => 'Grupo no disponible.'], 404);
         }
-        $rows = DB::table('evaluacion')->where('grupo_id', $groupId)->orderBy('numero')->get();
+        $rows = DB::table('evaluacion')->where('grupo_id', $groupId)->orderBy('numero')->orderBy('id')->get();
+        $rubros = DB::table('rubro_evaluacion')->whereIn('evaluacion_id', $rows->pluck('id'))
+            ->orderBy('id')->get(['id', 'tipo', 'porcentaje', 'evaluacion_id'])->groupBy('evaluacion_id');
         foreach ($rows as $row) {
-            $row->rubros = DB::table('rubro_evaluacion')->where('evaluacion_id', $row->id)
-                ->orderBy('id')->get(['id', 'tipo', 'porcentaje']);
+            $row->rubros = $rubros->get($row->id, collect())->map(fn (object $rubro): array => [
+                'id' => $rubro->id, 'tipo' => $rubro->tipo, 'porcentaje' => $rubro->porcentaje,
+            ]);
         }
 
         return response()->json(['data' => $rows]);
@@ -105,6 +108,9 @@ class TeacherEvaluationController extends Controller
 
     public function gradeStudent(Request $request, int $grupoId, int $evaluacionId, int $alumnoId): JsonResponse
     {
+        // Las bajas de grupos y alumnos bloquean esta fila antes de retirar sus notas.
+        abort_unless(DB::table('grupo')->where('id', $grupoId)
+            ->where('docente_id', $request->user()->getAuthIdentifier())->sharedLock()->first(), 404);
         $this->evaluacionDelGrupo($request, $grupoId, $evaluacionId);
         abort_unless(DB::table('alumno_grupo')->where('grupo_id', $grupoId)->where('alumno_id', $alumnoId)->exists(), 404);
 
