@@ -83,7 +83,10 @@ class RecuperacionContrasenaTest extends TestCase
         $this->api->responder('POST', '/auth/recover', ['message' => 'Solicitud recibida']);
         $this->post('/recuperar-contrasena/confirmar', ['email_confirmation' => 'DOCENTE@OUTLOOK.COM'])->assertRedirect(route('password.confirm'));
         $this->assertSame(['email' => self::EMAIL, 'web_redirect' => true], $this->api->llamadasA('POST', '/auth/recover')[0]['datos']);
-        $this->get('/recuperar-contrasena/confirmar')->assertOk()->assertSee('Si el correo corresponde a una cuenta registrada')->assertDontSee(self::EMAIL);
+        $this->get('/recuperar-contrasena/confirmar')->assertOk()->assertSee('Si el correo corresponde a una cuenta registrada')
+            ->assertSee('El enlace vence y solo se puede usar una vez.')
+            ->assertSee('Solicitar otro enlace')
+            ->assertDontSee(self::EMAIL);
     }
 
     public function test_el_destino_del_enlace_es_fijo_y_no_acepta_una_url_del_cliente(): void
@@ -121,7 +124,10 @@ class RecuperacionContrasenaTest extends TestCase
         $cipher = session(Recovery::AUTORIZACION.'.token');
         $this->assertNotSame($token, $cipher);
         $this->assertSame($token, Crypt::decryptString($cipher));
-        $this->get('/restablecer-contrasena')->assertOk()->assertSee('Crea una nueva contraseña')->assertDontSee($token)->assertDontSee(self::EMAIL);
+        $this->get('/restablecer-contrasena')->assertOk()->assertSee('Crea una nueva contraseña')
+            ->assertSee('Tienes hasta 15 minutos desde la verificación del enlace')
+            ->assertDontSee($token)
+            ->assertDontSee(self::EMAIL);
         $this->post('/restablecer-contrasena', ['password' => 'corta', 'password_confirmation' => 'distinta'])->assertSessionHasErrors('password')
             ->assertSessionMissing('_old_input.password')->assertSessionMissing('_old_input.password_confirmation');
         $this->post('/restablecer-contrasena', ['password' => 'clave-nueva-segura', 'password_confirmation' => 'clave-nueva-segura'])
