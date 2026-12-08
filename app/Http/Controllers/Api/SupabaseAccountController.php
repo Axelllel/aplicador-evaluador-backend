@@ -3,8 +3,8 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Support\ReglasRegistro;
 use App\Services\DatabaseUserContext;
+use App\Support\ReglasRegistro;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -90,11 +90,13 @@ class SupabaseAccountController extends Controller
         } catch (Throwable $e) {
             return response()->json(['message' => 'Servicio Auth no disponible.'], 503);
         }
-        if (! $response->successful()) {
+        // Supabase Auth consulta sus usuarios y solo envía el enlace al correo registrado.
+        // Mantener la respuesta genérica si el proveedor distingue una cuenta o su límite de correo.
+        $code = $response->json('error_code');
+        if (! $response->successful() && ! in_array($code, ['user_not_found', 'over_email_send_rate_limit'], true)) {
             return response()->json(['message' => 'No fue posible solicitar las instrucciones. Intenta de nuevo más tarde.'], $response->status() === 429 ? 429 : 503);
         }
 
-        // No revelar si el correo existe.
         return response()->json(['message' => 'Si la cuenta existe, recibira instrucciones por correo.']);
     }
 }

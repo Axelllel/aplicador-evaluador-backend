@@ -96,9 +96,9 @@ file_put_contents('public/qa-review-manual.html', view('resultados.intento', [
     'incidencias' => app(PaginadorPanel::class)->paginar(collect(), 1),
 ])->render());
 
-foreach (['correo', 'confirmar', 'enviado', 'enlace', 'restablecer'] as $modo) {
+foreach (['correo', 'enviado', 'enlace', 'restablecer'] as $modo) {
     $viewData = ['modo' => $modo];
-    if (in_array($modo, ['confirmar', 'enviado', 'restablecer'], true)) {
+    if ($modo === 'restablecer') {
         $viewData['pista'] = 'd*****@outlook.com';
     }
     file_put_contents('public/qa-recovery-'.$modo.'.html', view('auth.recuperar-contrasena', $viewData)->render());

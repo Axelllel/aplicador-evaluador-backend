@@ -1,14 +1,14 @@
 {{--
     Archivo: recuperar-contrasena.blade.php
     Módulo: resources/views/auth
-    Descripción: Correo, confirmación con dominio visible y cambio de contraseña autorizado por el enlace.
+    Descripción: Solicitud de recuperación y cambio de contraseña autorizado por el enlace.
     Autor: Axel Rebollo Zeferino
     Creado: 24/11/2026
     Modificado: 24/11/2026 · Equipo BigBitByte · Recuperación docente
 --}}
 @php
-    $titulo = __('recuperacion.'.match($modo) {'correo' => 'correo_titulo', 'confirmar' => 'confirmar_titulo', 'enviado' => 'enviado_titulo', 'restablecer' => 'nueva_titulo', default => 'enlace_titulo'});
-    $ayuda = __('recuperacion.'.match($modo) {'correo' => 'correo_ayuda', 'confirmar' => 'confirmar_ayuda', 'enviado' => 'enviado_ayuda', 'restablecer' => 'nueva_ayuda', default => 'enlace_ayuda'});
+    $titulo = __('recuperacion.'.match($modo) {'correo' => 'correo_titulo', 'enviado' => 'enviado_titulo', 'restablecer' => 'nueva_titulo', default => 'enlace_titulo'});
+    $ayuda = __('recuperacion.'.match($modo) {'correo' => 'correo_ayuda', 'enviado' => 'enviado_ayuda', 'restablecer' => 'nueva_ayuda', default => 'enlace_ayuda'});
 @endphp
 <!doctype html>
 <html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><title>{{ $titulo }} · BigBitByte</title>
@@ -22,15 +22,19 @@
         <div class="welcome-icon" aria-hidden="true"><x-icon name="user-circle" /></div><div class="heading-block"><h1 id="recovery-title">{{ $titulo }}</h1><p>{{ $ayuda }}</p></div>
         @if(session('error'))<p class="entry-message recovery-message" role="alert">{{ session('error') }}</p>@endif
         <p class="entry-message recovery-message" data-recovery-error role="alert" hidden>{{ __('recuperacion.enlace_invalido') }}</p>
-        @isset($pista)<div class="group-info"><div><span class="group-kicker">{{ __('recuperacion.'.($modo === 'confirmar' ? 'pista' : 'cuenta')) }}</span><strong>{{ $pista }}</strong></div></div>@endisset
-        @if($modo === 'correo' || $modo === 'confirmar')
-            <form method="POST" action="{{ $modo === 'correo' ? route('password.prepare') : route('password.email') }}" data-submit-message="{{ __('mensajes.guardando') }}">
+        @isset($pista)<div class="group-info"><div><span class="group-kicker">{{ __('recuperacion.cuenta') }}</span><strong>{{ $pista }}</strong></div></div>@endisset
+        @if($modo === 'correo')
+            <form method="POST" action="{{ route('password.email') }}" data-submit-message="{{ __('mensajes.guardando') }}">
                 @csrf
-                @php($campo = $modo === 'correo' ? 'email' : 'email_confirmation')
-                <div class="recovery-field"><label for="recovery-email">{{ __('recuperacion.'.($modo === 'correo' ? 'correo' : 'confirmacion')) }}</label><div class="input-wrap @error($campo) has-error @enderror"><input id="recovery-email" name="{{ $campo }}" type="email" autocomplete="{{ $modo === 'correo' ? 'email' : 'off' }}" maxlength="150" required autofocus value="{{ $modo === 'correo' ? old('email', '') : '' }}" placeholder="nombre@ejemplo.com" @error($campo) aria-invalid="true" aria-describedby="recovery-email-error" @enderror></div>@error($campo)<p id="recovery-email-error" class="form-error" role="alert">{{ $message }}</p>@enderror</div>
-                <button type="submit" class="primary-button">{{ __('recuperacion.'.($modo === 'correo' ? 'continuar' : 'enviar')) }} <span aria-hidden="true">→</span></button>
+                <div class="recovery-field">
+                    <label for="recovery-email">{{ __('recuperacion.correo') }}</label>
+                    <div class="input-wrap @error('email') has-error @enderror">
+                        <input id="recovery-email" name="email" type="email" autocomplete="email" maxlength="150" required autofocus value="{{ old('email', '') }}" placeholder="nombre@ejemplo.com" @error('email') aria-invalid="true" aria-describedby="recovery-email-error" @enderror>
+                    </div>
+                    @error('email')<p id="recovery-email-error" class="form-error" role="alert">{{ $message }}</p>@enderror
+                </div>
+                <button type="submit" class="primary-button">{{ __('recuperacion.enviar') }} <span aria-hidden="true">→</span></button>
             </form>
-            @if($modo === 'confirmar')<a class="back-button" href="{{ route('password.request') }}">{{ __('recuperacion.cambiar_correo') }}</a>@endif
         @elseif($modo === 'enviado')
             <p class="recovery-note" role="status">{{ __('recuperacion.vigencia_enlace') }} {{ __('recuperacion.spam') }}</p>
             <a class="secondary-button" href="{{ route('password.request') }}">{{ __('recuperacion.solicitar') }}</a>
