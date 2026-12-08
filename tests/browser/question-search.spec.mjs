@@ -86,7 +86,11 @@ test.describe('banco sin JavaScript', () => {
     test.use({ javaScriptEnabled: false });
 
     test('Buscar envía los dos filtros por GET y Limpiar navega al banco completo', async ({ page }) => {
-        await page.route('**/banco-de-preguntas*', route => route.fulfill({ contentType: 'text/plain', body: 'OK' }));
+        const listado = await readFile('public/qa-bank.html', 'utf8');
+        await page.route('**/banco-de-preguntas*', route => route.fulfill({
+            contentType: 'text/html; charset=utf-8',
+            body: listado,
+        }));
         await page.goto('/qa-bank.html');
         const filtros = page.getByRole('search', { name: 'Filtros por tema' });
         await filtros.getByLabel('Buscar por tema o enunciado').fill('C++');
@@ -99,7 +103,7 @@ test.describe('banco sin JavaScript', () => {
         expect(url.pathname).toBe('/banco-de-preguntas');
         expect(Object.fromEntries(url.searchParams)).toEqual({ q: 'C++', tipo: 'programacion' });
 
-        await page.goBack();
+        await expect(page).toHaveURL(url.href);
         await filtros.getByRole('link', { name: 'Limpiar filtros' }).click();
         await expect(page).toHaveURL('/banco-de-preguntas');
     });
