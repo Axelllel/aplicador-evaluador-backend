@@ -103,6 +103,10 @@ Route::middleware(VerifySupabaseToken::class)->group(function () {
 
     Route::get('/v1/teacher/groups/{grupoId}/evaluations', [TeacherEvaluationController::class, 'index'])->whereNumber('grupoId');
     Route::post('/v1/teacher/groups/{grupoId}/evaluations', [TeacherEvaluationController::class, 'store'])->whereNumber('grupoId');
+    Route::get('/v1/teacher/groups/{grupoId}/evaluations/{evaluacionId}', [TeacherEvaluationController::class, 'show'])
+        ->whereNumber(['grupoId', 'evaluacionId']);
+    Route::patch('/v1/teacher/groups/{grupoId}/evaluations/{evaluacionId}/students/{alumnoId}/grades', [TeacherEvaluationController::class, 'gradeStudent'])
+        ->whereNumber(['grupoId', 'evaluacionId', 'alumnoId']);
     Route::post('/v1/teacher/rubrics/{rubroId}/grades', [TeacherEvaluationController::class, 'gradeRubric'])->whereNumber('rubroId');
     Route::get('/v1/teacher/plans', [TeacherBillingController::class, 'plans']);
     Route::post('/v1/teacher/payments/simulate', [TeacherBillingController::class, 'simulate'])->middleware('throttle:10,1');

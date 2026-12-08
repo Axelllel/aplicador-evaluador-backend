@@ -38,6 +38,7 @@ class GrupoRequest extends FormRequest
     {
         return [
             'materia' => ['required', 'string', 'min:2', 'max:150'],
+            'configurar_evaluacion' => ['sometimes', 'boolean'],
         ];
     }
 }

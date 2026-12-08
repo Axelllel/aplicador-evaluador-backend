@@ -255,6 +255,39 @@ class StudentAttemptDatabaseTest extends TestCase
         $this->assertFalse((bool) $this->admin->query("SELECT has_function_privilege('anon','public.fn_restablecer_pin_docente(bigint,bigint,text,text)','EXECUTE')")->fetchColumn());
     }
 
+    public function test_group_evaluation_persists_weighted_grades_only_for_enrolled_students(): void
+    {
+        $this->fixture();
+        config(['services.supabase.url' => 'https://auth.example.test', 'services.supabase.key' => 'test-key', 'services.supabase.mfa_phone_enabled' => false]);
+        Http::fake(['auth.example.test/*' => Http::response(['id' => self::TEACHER])]);
+        $this->withToken('evaluation-owner');
+        $ruta = '/api/v1/teacher/groups/1/evaluations';
+        $rubros = [['tipo' => 'Exámenes', 'porcentaje' => 60], ['tipo' => 'Proyecto', 'porcentaje' => 40]];
+
+        $this->postJson($ruta, ['nombre' => 'Final', 'rubros' => [$rubros[0]]])
+            ->assertUnprocessable()->assertJsonValidationErrors('rubros');
+        $evaluacion = $this->postJson($ruta, ['nombre' => 'Final', 'rubros' => $rubros])
+            ->assertCreated()->json('data.id');
+        $detalle = $ruta.'/'.$evaluacion;
+        $resultado = $this->getJson($detalle)->assertOk()->assertJsonPath('data.alumnos.0.total', null);
+        [$examenes, $proyecto] = array_column($resultado->json('data.rubros'), 'id');
+
+        $this->patchJson($detalle.'/students/14/grades', ['notas' => [999 => 100]])->assertUnprocessable();
+        $this->patchJson($detalle.'/students/99/grades', ['notas' => [$examenes => 80]])->assertNotFound();
+        $this->patchJson($detalle.'/students/14/grades', ['notas' => [$examenes => 80]])->assertOk();
+        $this->getJson($detalle)->assertOk()->assertJsonPath('data.alumnos.0.total', null);
+        $this->patchJson($detalle.'/students/14/grades', ['notas' => [$proyecto => 90]])->assertOk();
+        $this->getJson($detalle)->assertOk()->assertJsonPath('data.alumnos.0.total', 84);
+
+        $otro = '22222222-2222-4222-8222-222222222222';
+        $this->admin->exec("INSERT INTO auth.users VALUES('$otro'); INSERT INTO public.docente(id,nombre,correo) VALUES('$otro','Otro','otro@example.test')");
+        $this->app->forgetInstance(Factory::class);
+        Http::clearResolvedInstance(Factory::class);
+        Http::fake(['auth.example.test/*' => Http::response(['id' => $otro])]);
+        $this->withToken('evaluation-outsider')->getJson($detalle)->assertNotFound();
+        $this->patchJson($detalle.'/students/14/grades', ['notas' => [$proyecto => 100]])->assertNotFound();
+    }
+
     private function fixture(): void
     {
         $this->admin->exec('TRUNCATE public.sesion_docente_revocada, auth.users, public.paquete, public.alumno, public.codigo_alumno_reservado RESTART IDENTITY CASCADE');

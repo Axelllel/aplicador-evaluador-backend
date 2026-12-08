@@ -72,6 +72,20 @@ class GroupManagementTest extends TestCase
         $this->get('/grupos/99/eliminar')->assertNotFound();
     }
 
+    public function test_group_creation_can_continue_to_optional_evaluation_setup(): void
+    {
+        $this->api->responder('POST', '/teacher/groups', ['data' => ['id' => 1]], 201);
+        $this->api->responder('GET', '/teacher/groups/1/evaluations', ['data' => []]);
+        $this->post('/grupos', ['materia' => 'Historia', 'configurar_evaluacion' => '0'])
+            ->assertRedirect(route('panel.grupos'));
+        $this->post('/grupos', ['materia' => 'Historia', 'configurar_evaluacion' => '1'])
+            ->assertRedirect(route('panel.grupos.evaluaciones', 1));
+
+        $this->assertSame(['materia' => 'Historia'], $this->api->llamadasA('POST', '/teacher/groups')[1]['datos']);
+        $this->get('/grupos/1/evaluaciones')->assertOk()->assertSee('Configura la escala de evaluación');
+        $this->get('/grupos/99/evaluaciones')->assertNotFound();
+    }
+
     private function summary(): array
     {
         return ['id' => 1, 'materia' => 'Historia', 'folio_codigo' => 'FOLIO123', 'activo' => true,

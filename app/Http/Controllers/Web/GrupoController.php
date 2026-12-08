@@ -63,11 +63,16 @@ class GrupoController extends Controller
      */
     public function store(GrupoRequest $solicitud): RedirectResponse
     {
-        $respuesta = $this->api->post('/teacher/groups', $solicitud->validated());
+        $respuesta = $this->api->post('/teacher/groups', $solicitud->safe()->only(['materia']));
+        $destino = redirect()->route('panel.grupos');
+
+        if ($respuesta->exitosa() && $solicitud->boolean('configurar_evaluacion') && $respuesta->dato('id')) {
+            $destino = redirect()->route('panel.grupos.evaluaciones', $respuesta->dato('id'));
+        }
 
         return $this->redirigirSegunRespuesta(
             $respuesta,
-            redirect()->route('panel.grupos'),
+            $destino,
             __('mensajes.exito.grupo_creado'),
             'grupos',
         );
