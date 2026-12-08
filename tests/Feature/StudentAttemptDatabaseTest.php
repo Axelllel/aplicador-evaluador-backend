@@ -57,7 +57,7 @@ class StudentAttemptDatabaseTest extends TestCase
                 '20261107053500_validar_folio_grupo.sql', '20261109130000_alumno_inscripcion_grupo_adicional.sql',
                 '20261109100000_examenes_publicados_portal_alumno.sql', '20261109120000_revision_y_resultados_portal_alumno.sql',
                 '20261109140000_historial_entregas_portal_alumno.sql', '20261109150000_credencial_alumno_pin.sql', '20261120200000_inicio_intento_movil_pin.sql', '20261120130000_asistencia_ia_groq.sql', '20261123010000_control_tiempo_intentos.sql', '20261123020000_recuperacion_pin_controlada.sql', '20261123030000_calificacion_en_segundo_plano.sql', '20261123040000_administracion_controlada.sql', '20261123050000_revocacion_sesiones_docente.sql', '20261124010000_calificacion_relacion_columnas.sql', '20261124020000_gestion_grupos_alumnos.sql', '20261123060000_evidencia_incidencias.sql', '20261130020000_detalle_resultados_alumno.sql', '20261201010000_portal_multigrupo_recuperacion_docente.sql', '20261201020000_ingreso_alumno_solo_pin.sql', '20261201030000_restablecer_pin_docente_nombre.sql', '20261204010000_examen_movil_sin_folio.sql', '20261206210000_revision_notas_publicadas.sql', '20261206230000_vigencia_cursos.sql',
-                '20261206230100_actividades_cursos_finalizados.sql'] as $file) {
+                '20261206230100_actividades_cursos_finalizados.sql', '20261207030000_examen_de_entrega_movil.sql'] as $file) {
                 $sql = file_get_contents(base_path('supabase/migrations/'.$file));
                 if ($file === '20261025194447_seguridad_roles.sql' && $this->admin->query("SELECT 1 FROM pg_roles WHERE rolname='laravel_app'")->fetchColumn()) {
                     $sql = str_replace('CREATE ROLE laravel_app', 'ALTER ROLE laravel_app', $sql);
@@ -512,6 +512,7 @@ INSERT INTO public.examen_pregunta(id,apartado_id,pregunta_id,tiempo_segundos,po
         $this->admin->exec(file_get_contents(base_path('supabase/migrations/20261204010000_examen_movil_sin_folio.sql')));
         $this->admin->exec(file_get_contents(base_path('supabase/migrations/20261206230000_vigencia_cursos.sql')));
         $this->admin->exec(file_get_contents(base_path('supabase/migrations/20261206230100_actividades_cursos_finalizados.sql')));
+        $this->admin->exec(file_get_contents(base_path('supabase/migrations/20261207030000_examen_de_entrega_movil.sql')));
         $this->postJson('/api/v1/student/exams/1/start', $this->credentials())->assertCreated();
     }
 
@@ -682,6 +683,17 @@ INSERT INTO public.examen_pregunta(id,apartado_id,pregunta_id,tiempo_segundos,po
             ->assertJsonPath('data.entregas.0.estado', 'aproximado')->assertJsonPath('data.entregas.0.calificacion', $expected);
         $this->admin->exec("UPDATE public.examen SET resultado_visible='final' WHERE id=1");
         $this->postJson('/api/v2/student/attempts/result', ['token_sesion' => $token])->assertForbidden();
+    }
+
+    public function test_mobile_delivery_identifies_its_exam_separately_from_its_attempt(): void
+    {
+        $this->fixture();
+        $this->admin->exec("INSERT INTO public.intento_examen (id, examen_id, alumno_id, estado, fecha_entrega)
+            VALUES (70, 1, 14, 'finalizado', now())");
+
+        $this->postJson('/api/v1/student/dashboard', $this->credentials())->assertOk()
+            ->assertJsonPath('data.entregas.0.id', 70)
+            ->assertJsonPath('data.entregas.0.examen_id', 1);
     }
 
     public function test_matching_submission_is_graded_proportionally_and_reprocessing_preserves_teacher_grades(): void
