@@ -53,6 +53,8 @@ jobs:
       - run: composer install --no-interaction --prefer-dist
       - run: composer audit --locked
       - run: npm ci
+      - name: Configuración de recuperación de cuentas
+        run: python3 -m unittest discover -s tests/config -p 'test_*.py'
       - run: npm run test:js
       - run: npm run build
       # Ubuntu 24.04 ya incluye Chrome; se usa el navegador del runner.
