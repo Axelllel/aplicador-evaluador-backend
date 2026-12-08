@@ -66,6 +66,7 @@ Route::middleware('panel.sesion')->group(function (): void {
     Route::get('/panel', [PanelController::class, 'index'])->name('panel.inicio');
 
     Route::get('/grupos', [GrupoController::class, 'index'])->name('panel.grupos');
+    Route::view('/grupos/crear', 'grupos.crear')->name('panel.grupos.create');
     Route::post('/grupos', [GrupoController::class, 'store'])->name('panel.grupos.store');
     Route::get('/grupos/{grupo}/evaluaciones', [EvaluacionGrupoController::class, 'index'])
         ->whereNumber('grupo')->name('panel.grupos.evaluaciones');

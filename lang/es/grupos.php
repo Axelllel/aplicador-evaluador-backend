@@ -41,11 +41,17 @@ return [
         'encabezado' => 'Nuevo grupo',
         'materia' => 'Materia',
         'ayuda' => 'El folio se genera automáticamente.',
+        'crear' => 'Crear grupo',
+        'cancelar' => 'Cancelar',
+        'escala' => 'Escala de evaluación',
+        'escala_ayuda' => 'Si agregas una escala, podrás definir rubros y porcentajes al guardar este grupo.',
+        'sin_escala' => 'Sin escala',
+        'con_escala' => 'Agregar escala',
     ],
 
     'lista' => [
         'encabezado' => 'Tus grupos',
-        'vacia' => 'Aún no tienes grupos. Crea el primero con el formulario de arriba.',
+        'vacia' => 'Aún no tienes grupos.',
         'folio' => 'Folio',
         'activo' => 'Activo',
         'inactivo' => 'Inactivo',

@@ -8,7 +8,10 @@
 --}}
 <x-layouts.panel :titulo="__('grupos.titulo')" :descripcion="__('grupos.descripcion')">
     <div class="tp-groups">
-        <div class="flex justify-end"><x-boton variante="secundario" :href="route('panel.pin.index')">Recuperar PIN</x-boton></div>
+        <div class="flex flex-wrap justify-end gap-3">
+            <x-boton variante="secundario" :href="route('panel.pin.index')">Recuperar PIN</x-boton>
+            <x-boton :href="route('panel.grupos.create')" icono="plus">{{ __('grupos.nuevo.crear') }}</x-boton>
+        </div>
         <section class="tp-feature" aria-label="Organización de grupos">
             <div class="tp-feature-content">
                 <p class="tp-feature-label"><span aria-hidden="true"></span>TU ESPACIO PARA ENSEÑAR</p>
@@ -20,44 +23,6 @@
                 <span class="tp-orbit tp-orbit-two"></span>
                 <span class="tp-art-card">▤<span>Grupo</span><b>✓</b></span>
             </div>
-        </section>
-
-        <section aria-labelledby="titulo-nuevo-grupo" class="tp-group-section space-y-4">
-            <div class="tp-section-heading">
-                <div>
-                    <p class="tp-section-label">GESTIÓN ACADÉMICA</p>
-                    <h2 id="titulo-nuevo-grupo">{{ __('grupos.nuevo.encabezado') }}</h2>
-                    <p>Asigna una materia y obtén un folio para compartir.</p>
-                </div>
-            </div>
-
-            <x-tarjeta class="tp-group-card">
-                <form method="POST" action="{{ route('panel.grupos.store') }}" novalidate class="max-w-xl space-y-4">
-                    @csrf
-                    <x-campo-texto
-                        nombre="materia"
-                        :etiqueta="__('grupos.nuevo.materia')"
-                        :ayuda="__('grupos.nuevo.ayuda')"
-                        maxlength="150"
-                    />
-                    <fieldset class="space-y-2">
-                        <legend class="text-sm font-semibold text-primario">¿Agregar una escala de evaluación?</legend>
-                        <p id="ayuda-escala" class="text-sm text-texto-suave">Define rubros como exámenes, tareas o proyectos para calcular la nota del grupo.</p>
-                        <div class="flex flex-wrap gap-3">
-                            @foreach (['0' => 'No, continuar', '1' => 'Sí, configurar'] as $valor => $texto)
-                                <label class="flex cursor-pointer items-center gap-2 rounded-lg border border-borde px-3 py-2 text-sm text-primario">
-                                    <input type="radio" name="configurar_evaluacion" value="{{ $valor }}" aria-describedby="ayuda-escala"
-                                        @checked((string) old('configurar_evaluacion', '0') === (string) $valor)>
-                                    {{ $texto }}
-                                </label>
-                            @endforeach
-                        </div>
-                    </fieldset>
-                    <div class="flex justify-end">
-                        <x-boton type="submit" accion="guardar" ancho="movil" class="tp-primary-action" />
-                    </div>
-                </form>
-            </x-tarjeta>
         </section>
 
         <section aria-labelledby="titulo-lista-de-grupos" class="tp-group-section space-y-4">
