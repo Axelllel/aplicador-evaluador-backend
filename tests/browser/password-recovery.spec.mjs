@@ -37,7 +37,7 @@ test('el retorno del enlace elimina el código antes de mostrar el formulario', 
   await page.route('**/restablecer-contrasena*', async route => {
     const request = route.request();
     if (new URL(request.url()).searchParams.has('code')) {
-      await route.fulfill({ status: 302, headers: { Location: '/restablecer-contrasena' } });
+      await route.fulfill({ status: 302, headers: { Location: '/qa-recovery-restablecer.html' } });
     } else if (request.method() === 'POST') {
       changes++;
       const data = new URLSearchParams(request.postData());
