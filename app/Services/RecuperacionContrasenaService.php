@@ -26,7 +26,41 @@ class RecuperacionContrasenaService
 
     public function __construct(private readonly RevocacionSesionService $revocacion) {}
 
-    public function validar(#[\SensitiveParameter] string $token): array
+    public function intercambiar(
+        #[\SensitiveParameter] string $code,
+        #[\SensitiveParameter] string $verifier,
+        string $email,
+    ): array {
+        $url = config('services.supabase.url');
+        $key = config('services.supabase.key');
+        if (! $url || ! $key) {
+            throw new HttpException(503, __('recuperacion.servicio'));
+        }
+        try {
+            $response = Http::acceptJson()->withHeaders(['apikey' => $key])->timeout(10)
+                ->post(rtrim($url, '/').'/auth/v1/token?grant_type=pkce', ['auth_code' => $code, 'code_verifier' => $verifier]);
+        } catch (ConnectionException) {
+            throw new HttpException(503, __('recuperacion.servicio'));
+        }
+        if ($response->serverError() || $response->status() === 429) {
+            throw new HttpException(503, __('recuperacion.servicio'));
+        }
+        $token = $response->json('access_token');
+        if (! $response->successful() || ! is_string($token) || $token === '') {
+            $this->invalido();
+        }
+
+        $user = $this->usuario($token);
+        if (mb_strtolower($user['email']) !== mb_strtolower($email)) {
+            $this->invalido();
+        }
+
+        $user['expira'] = min($user['expira'], time() + self::VIGENCIA_MINUTOS * 60);
+
+        return $user + ['token' => $token];
+    }
+
+    private function usuario(#[\SensitiveParameter] string $token): array
     {
         $url = config('services.supabase.url');
         $key = config('services.supabase.key');
@@ -46,28 +80,26 @@ class RecuperacionContrasenaService
         }
         // Leer claims solamente después de que Supabase haya validado este mismo JWT.
         $claims = $this->revocacion->claims($token);
-        $recovery = collect($claims['amr'] ?? [])->firstWhere('method', 'recovery');
         $uid = $response->json('id');
         $email = $response->json('email');
         if (! is_string($uid) || ! Str::isUuid($uid) || ! is_string($email) || ! filter_var($email, FILTER_VALIDATE_EMAIL)
             || ($claims['sub'] ?? null) !== $uid || (int) ($claims['exp'] ?? 0) <= time()
-            || ! $recovery || (int) ($recovery['timestamp'] ?? 0) < time() - self::VIGENCIA_MINUTOS * 60 || (int) ($recovery['timestamp'] ?? 0) > time() + 60
             || $this->revocacion->revoked($token)) {
             $this->invalido();
         }
 
-        return ['id' => $uid, 'email' => $email, 'expira' => min((int) $claims['exp'], (int) $recovery['timestamp'] + self::VIGENCIA_MINUTOS * 60)];
+        return ['id' => $uid, 'email' => $email, 'expira' => (int) $claims['exp']];
     }
 
-    public function cambiar(#[\SensitiveParameter] string $token, #[\SensitiveParameter] string $password, string $email): void
+    public function cambiar(#[\SensitiveParameter] string $token, #[\SensitiveParameter] string $password, string $docenteId, int $expira): void
     {
-        $user = $this->validar($token);
+        $user = $this->usuario($token);
         $session = $this->revocacion->sessionId($token) ?? $token;
-        Cache::lock('password-reset:'.hash('sha256', $session), 30)->block(3, function () use ($token, $password, $email, $user): void {
-            if ($user['expira'] <= time() || $this->revocacion->revoked($token)) {
+        Cache::lock('password-reset:'.hash('sha256', $session), 30)->block(3, function () use ($token, $password, $docenteId, $expira, $user): void {
+            if (min($expira, $user['expira']) <= time() || $this->revocacion->revoked($token)) {
                 $this->invalido();
             }
-            if (! hash_equals(mb_strtolower($user['email']), mb_strtolower($email))) {
+            if ($user['id'] !== $docenteId) {
                 $this->invalido();
             }
             // El enlace queda consumido incluso si falla la red: no se reutiliza una autorización de cambio.

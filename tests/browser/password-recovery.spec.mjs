@@ -32,31 +32,29 @@ test('recuperación docente con una captura y un aviso genérico', async ({ page
   }
 });
 
-test('el enlace se limpia de la URL y el cambio solo envía la contraseña al servidor', async ({page}) => {
- let verified=0,changed=0;
- await page.route('**/restablecer-contrasena', async route => {
-  if(route.request().method()==='POST'){
-   changed++;
-   const data=new URLSearchParams(route.request().postData());
-   expect(data.get('password')).toBe('clave-segura-nueva');expect(data.has('access_token')).toBe(false);
-   await route.fulfill({contentType:'text/html; charset=utf-8',body:'<h1>Contraseña actualizada</h1>'});
-  }else await route.fulfill({contentType:'text/html; charset=utf-8',body:await html('enlace')});
- });
- await page.route('**/restablecer-contrasena/verificar', async route => {
-  verified++;
-  expect(new URLSearchParams(route.request().postData()).get('access_token')).toBe('prueba-secreta');
-  expect(route.request().url()).not.toContain('prueba-secreta');
-  expect(route.request().headers()['referer'] || '').not.toContain('prueba-secreta');
-  await route.fulfill({contentType:'text/html; charset=utf-8',body:await html('restablecer')});
- });
- await page.goto('/restablecer-contrasena#access_token=prueba-secreta&refresh_token=otro-secreto&type=recovery');
- await expect(page.getByRole('heading',{name:'Crea una nueva contraseña'})).toBeVisible();
- expect(verified).toBe(1);
- expect(page.url()).not.toContain('prueba-secreta');
- expect(await page.evaluate(()=>JSON.stringify(localStorage))).not.toContain('secreta');
- await page.getByLabel('Nueva contraseña',{exact:true}).fill('clave-segura-nueva');
- await page.getByLabel('Confirma la nueva contraseña',{exact:true}).fill('clave-segura-nueva');
- await page.getByRole('button',{name:'Guardar nueva contraseña',exact:true}).click();
- await expect(page.getByRole('heading',{name:'Contraseña actualizada'})).toBeVisible();
- expect(changed).toBe(1);
+test('el retorno del enlace elimina el código antes de mostrar el formulario', async ({ page }) => {
+  let changes = 0;
+  await page.route('**/restablecer-contrasena*', async route => {
+    const request = route.request();
+    if (new URL(request.url()).searchParams.has('code')) {
+      await route.fulfill({ status: 302, headers: { Location: '/restablecer-contrasena' } });
+    } else if (request.method() === 'POST') {
+      changes++;
+      const data = new URLSearchParams(request.postData());
+      expect(data.get('password')).toBe('clave-segura-nueva');
+      expect(data.has('access_token')).toBe(false);
+      expect(data.has('code')).toBe(false);
+      await route.fulfill({ contentType: 'text/html; charset=utf-8', body: '<h1>Contraseña actualizada</h1>' });
+    } else {
+      await route.fulfill({ contentType: 'text/html; charset=utf-8', body: await html('restablecer') });
+    }
+  });
+  await page.goto('/restablecer-contrasena?code=ejemplo-recuperacion');
+  await expect(page.getByRole('heading', { name: 'Crea una nueva contraseña' })).toBeVisible();
+  expect(page.url()).not.toContain('code=');
+  await page.getByLabel('Nueva contraseña', { exact: true }).fill('clave-segura-nueva');
+  await page.getByLabel('Confirma la nueva contraseña', { exact: true }).fill('clave-segura-nueva');
+  await page.getByRole('button', { name: 'Guardar nueva contraseña', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Contraseña actualizada' })).toBeVisible();
+  expect(changes).toBe(1);
 });

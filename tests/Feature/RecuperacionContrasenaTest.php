@@ -26,6 +26,10 @@ class RecuperacionContrasenaTest extends TestCase
 {
     private const UID = '11111111-1111-4111-8111-111111111111';
 
+    private const CODE = '33333333-3333-4333-8333-333333333333';
+
+    private const VERIFIER = '1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef';
+
     private const EMAIL = 'docente@outlook.com';
 
     private bool $revocado = false;
@@ -45,18 +49,19 @@ class RecuperacionContrasenaTest extends TestCase
         $this->app->instance(RevocacionSesionService::class, $revocacion);
     }
 
-    private function token(string $method = 'recovery', int $age = 0): string
+    private function token(): string
     {
         return 'header.'.rtrim(strtr(base64_encode(json_encode(['sub' => self::UID, 'session_id' => '22222222-2222-4222-8222-222222222222', 'exp' => time() + 3600,
-            'amr' => [['method' => $method, 'timestamp' => time() - $age]]])), '+/', '-_'), '=').'.verified-by-provider';
+            'amr' => [['method' => 'otp', 'timestamp' => time()]]])), '+/', '-_'), '=').'.verified-by-provider';
     }
 
-    private function proveedor(int $status = 200): void
+    private function proveedor(int $status = 200, string $email = self::EMAIL): void
     {
         Http::swap(new Factory);
         Http::preventStrayRequests();
         Http::fake([
-            'auth.example.test/auth/v1/user' => Http::response(['id' => self::UID, 'email' => self::EMAIL], $status),
+            'auth.example.test/auth/v1/token?grant_type=pkce' => Http::response(['access_token' => $this->token()]),
+            'auth.example.test/auth/v1/user' => Http::response(['id' => self::UID, 'email' => $email], $status),
             'auth.example.test/auth/v1/logout*' => Http::response([], 204),
         ]);
     }
@@ -75,11 +80,15 @@ class RecuperacionContrasenaTest extends TestCase
     {
         Http::fake(['auth.example.test/auth/v1/recover*' => Http::response([], 200)]);
         $this->post('/recuperar-contrasena', ['email' => self::EMAIL])
-            ->assertRedirect(route('password.sent'))->assertSessionMissing('bbb.password_recovery');
+            ->assertRedirect(route('password.sent'))->assertSessionHas(Recovery::SOLICITUD.'.email', self::EMAIL);
         Http::assertSentCount(1);
-        Http::assertSent(fn ($request) => $request['email'] === self::EMAIL);
+        $verifier = session(Recovery::SOLICITUD.'.verifier');
+        $challenge = rtrim(strtr(base64_encode(hash('sha256', $verifier, true)), '+/', '-_'), '=');
+        Http::assertSent(fn ($request) => $request['email'] === self::EMAIL
+            && $request['code_challenge'] === $challenge && $request['code_challenge_method'] === 's256'
+            && ! isset($request['code_verifier']));
         $this->get('/recuperar-contrasena/enviado')->assertOk()->assertSee('Si el correo corresponde a una cuenta registrada')
-            ->assertSee('El enlace vence y solo se puede usar una vez.')
+            ->assertSee('El enlace vence 60 minutos después de solicitarlo y solo se puede usar una vez.')
             ->assertSee('Solicitar otro enlace')
             ->assertDontSee(self::EMAIL)
             ->assertDontSee('d*****@outlook.com');
@@ -110,26 +119,46 @@ class RecuperacionContrasenaTest extends TestCase
             ->assertRedirect(route('password.request'))->assertSessionHas('error');
     }
 
-    public function test_un_jwt_normal_falsificado_o_viejo_no_autoriza_el_cambio(): void
+    public function test_un_codigo_sin_solicitud_en_ese_navegador_no_autoriza_el_cambio(): void
     {
-        $this->proveedor();
-        foreach ([$this->token('password'), $this->token('recovery', 901)] as $token) {
-            $this->post('/restablecer-contrasena/verificar', ['access_token' => $token])->assertRedirect(route('password.reset'))->assertSessionMissing(Recovery::AUTORIZACION)->assertSessionMissing('_old_input.access_token');
-        }
-        $this->proveedor(401);
-        $this->post('/restablecer-contrasena/verificar', ['access_token' => $this->token()])->assertSessionMissing(Recovery::AUTORIZACION);
-        $this->post('/restablecer-contrasena', ['password' => 'clave-nueva-segura', 'password_confirmation' => 'clave-nueva-segura'])->assertRedirect(route('password.reset'));
+        $this->get('/restablecer-contrasena?code='.self::CODE)->assertRedirect(route('password.reset'))
+            ->assertSessionMissing(Recovery::AUTORIZACION)->assertSessionHas('error');
+        $this->post('/restablecer-contrasena', ['password' => 'clave-nueva-segura', 'password_confirmation' => 'clave-nueva-segura'])
+            ->assertRedirect(route('password.reset'));
+        Http::assertNothingSent();
+    }
+
+    public function test_el_codigo_rechazado_por_supabase_no_autoriza_el_cambio(): void
+    {
+        Http::fake(['auth.example.test/auth/v1/token?grant_type=pkce' => Http::response(['error_code' => 'bad_code_verifier'], 400)]);
+        $this->withSession([Recovery::SOLICITUD => ['email' => self::EMAIL, 'verifier' => self::VERIFIER, 'expira' => time() + 60]]);
+        $this->get('/restablecer-contrasena?code='.self::CODE)->assertRedirect(route('password.reset'))
+            ->assertSessionMissing(Recovery::AUTORIZACION)->assertSessionHas('error');
+        Http::assertSentCount(1);
+    }
+
+    public function test_el_codigo_de_otra_cuenta_no_autoriza_el_cambio(): void
+    {
+        $this->proveedor(email: 'otra@example.test');
+        $this->withSession([Recovery::SOLICITUD => ['email' => self::EMAIL, 'verifier' => self::VERIFIER, 'expira' => time() + 60]]);
+        $this->get('/restablecer-contrasena?code='.self::CODE)->assertRedirect(route('password.reset'))
+            ->assertSessionMissing(Recovery::AUTORIZACION)->assertSessionHas('error');
     }
 
     public function test_el_enlace_crea_solo_una_autorizacion_temporal_y_la_contrasena_se_actualiza_una_vez(): void
     {
         $this->proveedor();
-        $token = $this->token();
-        $this->post('/restablecer-contrasena/verificar', ['access_token' => $token])->assertRedirect(route('password.reset'))
+        $this->withSession([Recovery::SOLICITUD => ['email' => self::EMAIL, 'verifier' => self::VERIFIER, 'expira' => time() + 60]]);
+        $this->get('/restablecer-contrasena?code='.self::CODE)->assertRedirect(route('password.reset'))
+            ->assertSessionMissing(Recovery::SOLICITUD)
             ->assertSessionMissing(SesionPanelService::CLAVE)->assertSessionMissing(SesionPanelService::CLAVE_ADMIN);
+        Http::assertSent(fn ($request) => $request->url() === 'https://auth.example.test/auth/v1/token?grant_type=pkce'
+            && $request['auth_code'] === self::CODE && $request['code_verifier'] === self::VERIFIER);
         $cipher = session(Recovery::AUTORIZACION.'.token');
+        $token = Crypt::decryptString($cipher);
         $this->assertNotSame($token, $cipher);
-        $this->assertSame($token, Crypt::decryptString($cipher));
+        Http::assertSent(fn ($request) => $request->method() === 'GET'
+            && $request->hasHeader('Authorization', 'Bearer '.$token));
         $this->get('/restablecer-contrasena')->assertOk()->assertSee('Crea una nueva contraseña')
             ->assertSee('Tienes hasta 15 minutos desde la verificación del enlace')
             ->assertDontSee($token)
@@ -140,7 +169,9 @@ class RecuperacionContrasenaTest extends TestCase
             ->assertRedirect(route('login'))->assertSessionHas('exito')->assertSessionMissing(Recovery::AUTORIZACION)->assertSessionMissing(SesionPanelService::CLAVE);
         Http::assertSent(fn ($request) => $request->method() === 'PUT' && $request->url() === 'https://auth.example.test/auth/v1/user' && $request['password'] === 'clave-nueva-segura');
         $this->assertTrue($this->revocado);
-        $this->post('/restablecer-contrasena/verificar', ['access_token' => $token])->assertSessionMissing(Recovery::AUTORIZACION)->assertSessionHas('error');
+        Http::assertSentCount(5);
+        $this->get('/restablecer-contrasena?code='.self::CODE)->assertSessionMissing(Recovery::AUTORIZACION)->assertSessionHas('error');
+        Http::assertSentCount(5);
     }
 
     public function test_la_autorizacion_caducada_no_envia_ningun_cambio_al_proveedor(): void

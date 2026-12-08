@@ -26,7 +26,9 @@ Para trabajo nuevo: crear una rama desde `develop`, abrir el PR a `develop` y vi
 
 ## Correo de recuperación docente
 
-En Supabase, consulta **Authentication → Sign In / Providers → Email → Email OTP expiration** para conocer la vigencia real del enlace. En **Authentication → Email Templates → Reset password**, usa el asunto «Recupera tu contraseña de BigBitByte» y [la plantilla de recuperación](supabase/templates/recovery.html). El texto indica 60 minutos desde la solicitud y corresponde a una configuración de 3600 segundos. Si el proyecto usa otro valor, ajusta ese texto antes de guardar la plantilla.
+En Supabase, consulta **Authentication → Sign In / Providers → Email → Email OTP expiration**. Si cambias el plazo, configura en Laravel `SUPABASE_RECOVERY_LINK_MINUTES` con el mismo valor en minutos. El valor predeterminado es 60 minutos (3600 segundos en la configuración local).
+
+El portal usa PKCE y el enlace debe abrirse en el navegador desde el que se solicitó. La URL de retorno que configura Laravel (`SUPABASE_PASSWORD_RESET_URL`) debe figurar en **Authentication → URL Configuration → Redirect URLs**. En **Authentication → Email Templates → Reset password**, puedes usar [la plantilla de recuperación](supabase/templates/recovery.html). Conserva la variable `{{ .ConfirmationURL }}` y ajusta el plazo de la plantilla si difiere de 60 minutos.
 
 ---
 

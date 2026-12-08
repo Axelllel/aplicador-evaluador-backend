@@ -36,7 +36,7 @@
                 <button type="submit" class="primary-button">{{ __('recuperacion.enviar') }} <span aria-hidden="true">→</span></button>
             </form>
         @elseif($modo === 'enviado')
-            <p class="recovery-note" role="status">{{ __('recuperacion.vigencia_enlace') }} {{ __('recuperacion.spam') }}</p>
+            <p class="recovery-note" role="status">{{ __('recuperacion.vigencia_enlace', ['minutos' => config('services.supabase.recovery_link_minutes')]) }} {{ __('recuperacion.mismo_navegador') }} {{ __('recuperacion.spam') }}</p>
             <a class="secondary-button" href="{{ route('password.request') }}">{{ __('recuperacion.solicitar') }}</a>
         @elseif($modo === 'restablecer')
             <p class="recovery-note">{{ __('recuperacion.vigencia_formulario', ['minutos' => \App\Services\RecuperacionContrasenaService::VIGENCIA_MINUTOS]) }}</p>
@@ -47,12 +47,10 @@
                 <p class="field-hint">{{ __('recuperacion.password_ayuda') }}</p><button type="submit" class="primary-button">{{ __('recuperacion.guardar') }}</button>
             </form>
         @else
-            <p class="recovery-note" data-recovery-progress role="status" hidden>{{ __('recuperacion.verificando') }}</p>
             <a class="secondary-button" href="{{ route('password.request') }}">{{ __('recuperacion.solicitar') }}</a>
         @endif
         <a class="back-button" href="{{ route('login') }}">← {{ __('recuperacion.volver') }}</a>
     </div><div class="card-footer">{{ __('recuperacion.seguridad') }}</div></section></div></main>
     <footer class="site-footer"><p>© {{ date('Y') }} BigBitByte</p><span>{{ __('recuperacion.correo_titulo') }}</span></footer>
 </div>
-<form method="POST" action="{{ route('password.verify') }}" data-recovery-bridge hidden>@csrf<input type="hidden" name="access_token" value=""></form>
 </body></html>
