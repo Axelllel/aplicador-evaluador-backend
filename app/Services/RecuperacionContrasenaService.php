@@ -22,6 +22,8 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
 
 class RecuperacionContrasenaService
 {
+    public const VIGENCIA_MINUTOS = 15;
+
     public function __construct(private readonly RevocacionSesionService $revocacion) {}
 
     public function validar(#[\SensitiveParameter] string $token): array
@@ -49,12 +51,12 @@ class RecuperacionContrasenaService
         $email = $response->json('email');
         if (! is_string($uid) || ! Str::isUuid($uid) || ! is_string($email) || ! filter_var($email, FILTER_VALIDATE_EMAIL)
             || ($claims['sub'] ?? null) !== $uid || (int) ($claims['exp'] ?? 0) <= time()
-            || ! $recovery || (int) ($recovery['timestamp'] ?? 0) < time() - 900 || (int) ($recovery['timestamp'] ?? 0) > time() + 60
+            || ! $recovery || (int) ($recovery['timestamp'] ?? 0) < time() - self::VIGENCIA_MINUTOS * 60 || (int) ($recovery['timestamp'] ?? 0) > time() + 60
             || $this->revocacion->revoked($token)) {
             $this->invalido();
         }
 
-        return ['id' => $uid, 'email' => $email, 'expira' => min((int) $claims['exp'], (int) $recovery['timestamp'] + 900)];
+        return ['id' => $uid, 'email' => $email, 'expira' => min((int) $claims['exp'], (int) $recovery['timestamp'] + self::VIGENCIA_MINUTOS * 60)];
     }
 
     public function cambiar(#[\SensitiveParameter] string $token, #[\SensitiveParameter] string $password, string $email): void

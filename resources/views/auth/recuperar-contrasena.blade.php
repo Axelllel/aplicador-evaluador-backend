@@ -32,8 +32,10 @@
             </form>
             @if($modo === 'confirmar')<a class="back-button" href="{{ route('password.request') }}">{{ __('recuperacion.cambiar_correo') }}</a>@endif
         @elseif($modo === 'enviado')
-            <p class="recovery-note" role="status">{{ __('recuperacion.spam') }}</p>
+            <p class="recovery-note" role="status">{{ __('recuperacion.vigencia_enlace') }} {{ __('recuperacion.spam') }}</p>
+            <a class="secondary-button" href="{{ route('password.request') }}">{{ __('recuperacion.solicitar') }}</a>
         @elseif($modo === 'restablecer')
+            <p class="recovery-note">{{ __('recuperacion.vigencia_formulario', ['minutos' => \App\Services\RecuperacionContrasenaService::VIGENCIA_MINUTOS]) }}</p>
             <form method="POST" action="{{ route('password.update') }}" data-submit-message="{{ __('mensajes.guardando') }}">@csrf
                 @foreach(['password', 'password_confirmation'] as $campo)
                     <div class="recovery-field"><label for="recovery-{{ $campo }}">{{ __('recuperacion.'.$campo) }}</label><div class="input-wrap @error($campo) has-error @enderror"><input id="recovery-{{ $campo }}" name="{{ $campo }}" type="password" autocomplete="new-password" minlength="10" maxlength="200" required @error($campo) aria-invalid="true" aria-describedby="recovery-{{ $campo }}-error" @enderror></div>@error($campo)<p id="recovery-{{ $campo }}-error" class="form-error" role="alert">{{ $message }}</p>@enderror</div>

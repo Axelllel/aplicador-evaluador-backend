@@ -24,6 +24,10 @@ git branch --set-upstream-to=origin/develop develop
 
 Para trabajo nuevo: crear una rama desde `develop`, abrir el PR a `develop` y vincularlo al tablero. Asignar responsables, prioridad y fechas planificadas de acuerdo con el equipo.
 
+## Correo de recuperación docente
+
+En Supabase, consulta **Authentication → Sign In / Providers → Email → Email OTP expiration** para conocer la vigencia real del enlace. En **Authentication → Email Templates → Reset password**, usa el asunto «Recupera tu contraseña de BigBitByte» y [la plantilla de recuperación](supabase/templates/recovery.html). El texto indica 60 minutos desde la solicitud y corresponde a una configuración de 3600 segundos. Si el proyecto usa otro valor, ajusta ese texto antes de guardar la plantilla.
+
 ---
 
 <p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
