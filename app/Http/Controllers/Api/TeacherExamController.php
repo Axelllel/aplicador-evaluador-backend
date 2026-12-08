@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Services\GeneracionExamenIaService;
 use App\Support\ReglasExamen;
 use App\Support\ReglasGeneracionExamen;
+use App\Support\VigenciaGrupo;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -72,14 +73,18 @@ class TeacherExamController extends Controller
         try {
             return DB::transaction(function () use ($datos, $docenteId, $generacion): JsonResponse {
                 // Prohibir crear examenes en grupos de otro docente o inactivos.
-                $grupo = DB::table('grupo')
+                $grupo = DB::table('grupo_con_vigencia')
                     ->where('id', $datos['grupo_id'])
                     ->where('docente_id', $docenteId)
                     ->where('activo', true)
-                    ->first(['id']);
+                    ->first(['id', 'vence_en']);
 
                 if (! $grupo) {
                     return response()->json(['message' => 'Grupo no disponible.'], 404);
+                }
+
+                if (! VigenciaGrupo::permiteApertura($datos['fecha_apertura'], $grupo->vence_en)) {
+                    throw ValidationException::withMessages(['fecha_apertura' => __('grupos.vigencia.apertura_fuera')]);
                 }
 
                 // Un candado por docente evita duplicados por doble clic o peticiones simultaneas.

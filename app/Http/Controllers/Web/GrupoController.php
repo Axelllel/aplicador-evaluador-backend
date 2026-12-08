@@ -23,6 +23,7 @@ use App\Services\CodigoQrService;
 use App\Services\ConsultasPanelService;
 use App\Services\PanelApiService;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 /**
@@ -41,12 +42,16 @@ class GrupoController extends Controller
     /**
      * Muestra los grupos con su folio y QR.
      */
-    public function index(): View
+    public function index(Request $request): View
     {
-        $grupos = $this->consultas->grupos()
-            ->sortByDesc('id')
+        $todos = $this->consultas->grupos();
+        $finalizados = $request->query('estado') === 'finalizados';
+        $grupos = $todos->where('activo', ! $finalizados)->sortByDesc('id')
             ->values()
             ->map(function (array $grupo): array {
+                if (! $grupo['activo']) {
+                    return $grupo;
+                }
                 $svg = $this->codigoQr->generarSvg((string) $grupo['folio_codigo']);
 
                 return $grupo + [
@@ -55,7 +60,11 @@ class GrupoController extends Controller
                 ];
             });
 
-        return view('grupos.index', ['grupos' => $grupos]);
+        return view('grupos.index', [
+            'grupos' => $grupos,
+            'finalizados' => $finalizados,
+            'hayFinalizados' => $todos->contains('activo', false),
+        ]);
     }
 
     /**
@@ -63,7 +72,7 @@ class GrupoController extends Controller
      */
     public function store(GrupoRequest $solicitud): RedirectResponse
     {
-        $respuesta = $this->api->post('/teacher/groups', $solicitud->safe()->only(['materia']));
+        $respuesta = $this->api->post('/teacher/groups', $solicitud->safe()->only(['materia', 'fecha_fin']));
         $destino = redirect()->route('panel.grupos');
 
         if ($respuesta->exitosa() && $solicitud->boolean('configurar_evaluacion') && $respuesta->dato('id')) {
@@ -76,6 +85,26 @@ class GrupoController extends Controller
             __('mensajes.exito.grupo_creado'),
             'grupos',
         );
+    }
+
+    public function editarVigencia(int $grupo): View
+    {
+        $actual = $this->consultas->grupos()->firstWhere('id', $grupo);
+        abort_unless($actual && $actual['activo'], 404);
+
+        return view('grupos.vigencia', ['grupo' => $actual]);
+    }
+
+    public function guardarVigencia(GrupoRequest $solicitud, int $grupo): RedirectResponse
+    {
+        $respuesta = $this->api->solicitar('PATCH', '/teacher/groups/'.$grupo.'/vigencia', $solicitud->validated());
+
+        if ($respuesta->esNoEncontrada()) {
+            return redirect()->route('panel.grupos')->with('aviso', __('grupos.vigencia.no_disponible'));
+        }
+
+        return $this->redirigirSegunRespuesta($respuesta, redirect()->route('panel.grupos'),
+            __('grupos.vigencia.guardada'));
     }
 
     public function students(int $grupoId): View

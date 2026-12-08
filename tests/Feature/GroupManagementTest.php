@@ -88,12 +88,30 @@ class GroupManagementTest extends TestCase
 
         $this->post('/grupos', ['materia' => 'Historia', 'configurar_evaluacion' => '0'])
             ->assertRedirect(route('panel.grupos'));
-        $this->post('/grupos', ['materia' => 'Historia', 'configurar_evaluacion' => '1'])
+        $this->post('/grupos', ['materia' => 'Historia', 'fecha_fin' => '2099-05-30', 'configurar_evaluacion' => '1'])
             ->assertRedirect(route('panel.grupos.evaluaciones', 1));
 
-        $this->assertSame(['materia' => 'Historia'], $this->api->llamadasA('POST', '/teacher/groups')[1]['datos']);
+        $this->assertSame(['materia' => 'Historia', 'fecha_fin' => '2099-05-30'], $this->api->llamadasA('POST', '/teacher/groups')[1]['datos']);
         $this->get('/grupos/1/evaluaciones')->assertOk()->assertSee('Configura la escala de evaluación');
         $this->get('/grupos/99/evaluaciones')->assertNotFound();
+    }
+
+    public function test_group_forms_forward_the_last_day_and_keep_expired_courses_in_history(): void
+    {
+        $curso = ['id' => 1, 'materia' => 'Álgebra', 'folio_codigo' => 'ABCD1234', 'activo' => true, 'fecha_fin' => '2099-05-30'];
+        $cerrado = ['id' => 2, 'materia' => 'Historia anterior', 'folio_codigo' => 'VIEJO123', 'activo' => false, 'fecha_fin' => '2020-01-01'];
+        $this->prepararLecturas(['grupos' => [$curso, $cerrado]]);
+        $this->get('/grupos/crear')->assertOk()->assertSee('name="fecha_fin"', false);
+        $this->get('/grupos')->assertOk()->assertSee('30/05/2099')
+            ->assertSee(route('panel.grupos.vigencia', 1), false)->assertDontSee('Historia anterior');
+        $this->get('/grupos?estado=finalizados')->assertOk()->assertSee('Historia anterior')
+            ->assertDontSee('VIEJO123')->assertSee(route('panel.grupos.alumnos', 2), false);
+        $this->get('/grupos/1/vigencia')->assertOk()->assertSee('value="2099-05-30"', false);
+        $this->get('/grupos/2/vigencia')->assertNotFound();
+        $this->post('/grupos', ['materia' => 'Álgebra', 'fecha_fin' => '1900-01-01'])->assertSessionHasErrors('fecha_fin');
+        $this->api->responder('PATCH', '/teacher/groups/1/vigencia', ['data' => $curso]);
+        $this->patch('/grupos/1/vigencia', ['fecha_fin' => ''])->assertRedirect(route('panel.grupos'));
+        $this->assertSame(['fecha_fin' => null], $this->api->llamadasA('PATCH', '/teacher/groups/1/vigencia')[0]['datos']);
     }
 
     private function summary(): array

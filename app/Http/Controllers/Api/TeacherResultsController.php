@@ -49,6 +49,9 @@ class TeacherResultsController extends Controller
                 'r.respuesta_texto', 'r.calificacion_final', 'r.revisada_manual', 'ep.ponderacion',
                 'ep.respuesta_modelo_snapshot', 'p.opciones', 't.estado as estado_ia', 't.ultimo_error as error_ia', 'r.puntaje_ia', 'r.retroalimentacion_ia', 'r.tokens_consumidos'])->get();
         foreach ($rows as $row) {
+            $row->ponderacion = (float) $row->ponderacion;
+            $row->calificacion_final = $row->calificacion_final === null ? null : (float) $row->calificacion_final;
+            $row->puntaje_ia = $row->puntaje_ia === null ? null : (float) $row->puntaje_ia;
             $row->opciones = is_string($row->opciones) ? json_decode($row->opciones, true) : $row->opciones;
             $row->retroalimentacion_ia = is_string($row->retroalimentacion_ia) ? json_decode($row->retroalimentacion_ia, true) : null;
             if (($row->retroalimentacion_ia['huella_contenido'] ?? null) !== $row->huella_actual) {
@@ -101,7 +104,7 @@ class TeacherResultsController extends Controller
             return response()->json(['message' => 'Respuesta no disponible o correccion invalida.'], 422);
         }
 
-        return response()->json(['data' => ['respuesta_id' => $answerId, 'calificacion' => $data['calificacion'], 'actualizadas' => $count]]);
+        return response()->json(['data' => ['respuesta_id' => $answerId, 'calificacion' => (float) $data['calificacion'], 'actualizadas' => $count]]);
     }
 
     public function gradeBatch(Request $request, int $attemptId, RevisionCalificacionesService $revision): JsonResponse

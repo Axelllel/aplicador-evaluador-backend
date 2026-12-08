@@ -32,6 +32,8 @@ Route::post('/v1/auth/logout', LogoutController::class)->middleware([VerifySupab
 // Auth: limites publicos; no exponer existencia de cuentas.
 Route::post('/v1/auth/login', [AuthController::class, 'login'])->middleware('throttle:auth-login');
 Route::post('/v1/auth/register', [SupabaseAccountController::class, 'register'])->middleware('throttle:auth-register');
+Route::post('/v1/auth/confirm', [SupabaseAccountController::class, 'confirm'])->middleware('throttle:5,1,registro-verificar');
+Route::post('/v1/auth/resend', [SupabaseAccountController::class, 'resend'])->middleware('throttle:3,1,registro-reenviar');
 Route::post('/v1/auth/recover', [SupabaseAccountController::class, 'recover'])->middleware('throttle:auth-recover');
 Route::middleware(NoStoreResponse::class)->group(function () {
     Route::post('/v1/student/login', [StudentAccessController::class, 'store'])->middleware('throttle:student-entry');
@@ -70,6 +72,7 @@ Route::middleware(VerifySupabaseToken::class)->group(function () {
     Route::patch('/v1/admin/payments/{payment}', [AdminController::class, 'paymentStatus'])->whereNumber('payment');
     Route::get('/v1/teacher/groups', [TeacherGroupController::class, 'index']);
     Route::post('/v1/teacher/groups', [TeacherGroupController::class, 'store']);
+    Route::patch('/v1/teacher/groups/{grupoId}/vigencia', [TeacherGroupController::class, 'updateExpiry'])->whereNumber('grupoId');
     Route::get('/v1/teacher/groups/{grupoId}/deletion-preview', [TeacherGroupController::class, 'deletionPreview'])->whereNumber('grupoId');
     Route::delete('/v1/teacher/groups/{grupoId}', [TeacherGroupController::class, 'destroy'])->whereNumber('grupoId');
     Route::delete('/v1/teacher/groups/{grupoId}/students/{alumnoId}', [TeacherStudentController::class, 'destroy'])->whereNumber(['grupoId', 'alumnoId']);

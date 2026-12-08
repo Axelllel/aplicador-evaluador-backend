@@ -237,6 +237,22 @@ class PanelControllerTest extends TestCase
         $this->get('/suscripcion/planes?grupos=10&alumnos=30&preguntas=200')->assertOk()->assertSee('$405.00');
     }
 
+    public function test_el_plan_activo_muestra_el_vencimiento_y_solo_permite_mantener_o_ampliar_cupos(): void
+    {
+        $this->travelTo(\Carbon\CarbonImmutable::parse('2026-12-07T12:00:00Z'));
+        $plan = ['id' => 2, 'nombre' => 'A medida', 'max_grupos' => 3, 'max_alumnos' => 25, 'max_preguntas' => 150, 'precio' => '181.00'];
+        $pago = array_replace($this->pagoDeEjemplo(), ['fecha_fin_vigencia' => '2027-01-07T12:00:00Z']);
+        $this->prepararLecturas(['planes' => [$plan], 'pagos' => [$pago]]);
+        $html = $this->get('/suscripcion/planes')->assertOk()->assertSee('Podrás reducir tu plan a partir del 07/01/2027 06:00:00')->getContent();
+        $this->assertSame(['25', '30'], $this->consultar($html, '//select[@name="alumnos"]/option/@value'));
+        $this->assertSame(['150', '200'], $this->consultar($html, '//select[@name="preguntas"]/option/@value'));
+        $this->assertSame(array_map('strval', range(3, 10)), $this->consultar($html, '//select[@name="grupos"]/option/@value'));
+        $this->get('/suscripcion/planes/pago?grupos=4&alumnos=30&preguntas=100')->assertRedirect(route('panel.suscripcion.planes'))->assertSessionHas('aviso');
+        $this->get('/suscripcion/planes/pago?grupos=4&alumnos=25&preguntas=150')->assertOk()->assertSee('Resumen de pago');
+        $this->travelTo(\Carbon\CarbonImmutable::parse('2027-01-07T12:00:00Z'));
+        $this->get('/suscripcion/planes/pago?grupos=1&alumnos=15&preguntas=100')->assertOk();
+    }
+
     public function test_la_cotizacion_rechaza_capacidades_fuera_de_las_opciones(): void
     {
         $this->getJson('/suscripcion/planes?grupos=11&alumnos=16&preguntas=250')
@@ -246,6 +262,7 @@ class PanelControllerTest extends TestCase
 
     public function test_el_resumen_de_pago_recalcula_el_precio_y_permite_editar_la_seleccion(): void
     {
+        $this->prepararLecturas(['pagos' => []]);
         $seleccion = ['grupos' => 3, 'alumnos' => 25, 'preguntas' => 150];
         $pago = $this->get('/suscripcion/planes/pago?'.http_build_query($seleccion + ['precio' => 1]))
             ->assertOk()
@@ -268,7 +285,7 @@ class PanelControllerTest extends TestCase
             ['titular', 'correo_facturacion'],
             $this->consultar($pago->getContent(), '//main//form//input[@required and not(@type="radio")]/@name'),
         );
-        $this->assertSame([], $this->api->llamadas);
+        $this->assertSame(['GET', 'GET'], array_column($this->api->llamadas, 'metodo'));
     }
 
     public function test_el_resumen_de_pago_requiere_una_seleccion_completa_y_valida(): void
@@ -301,6 +318,7 @@ class PanelControllerTest extends TestCase
 
     public function test_revisar_los_datos_no_registra_un_pago(): void
     {
+        $this->prepararLecturas(['pagos' => []]);
         $this->post('/suscripcion/planes/pago/datos', [
             'grupos' => 3, 'alumnos' => 25, 'preguntas' => 150,
             'titular' => 'Laura Méndez', 'correo_facturacion' => 'laura@example.com',
@@ -310,7 +328,7 @@ class PanelControllerTest extends TestCase
             ->assertSee('Activa tu plan')
             ->assertSee('$181.00');
 
-        $this->assertSame([], $this->api->llamadas);
+        $this->assertSame(['GET', 'GET'], array_column($this->api->llamadas, 'metodo'));
     }
 
     public function test_un_pago_vencido_cuenta_como_sin_plan(): void

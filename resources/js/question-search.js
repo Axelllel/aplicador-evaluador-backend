@@ -17,6 +17,8 @@ if (bank) {
         return url;
     };
 
+    let displayedFilters = filterUrl().search;
+
     const update = (url, { delay = 0, push = false, focus = false } = {}) => {
         clearTimeout(timer);
         controller?.abort();
@@ -42,6 +44,7 @@ if (bank) {
                 if (typeof data.html !== 'string' || !Number.isInteger(data.total)) throw new Error('invalid_results');
                 // HTML del parcial Blade autenticado; el contenido de las preguntas se escapa en el servidor.
                 results.innerHTML = data.html;
+                displayedFilters = filterUrl().search;
                 document.querySelectorAll('[data-question-count]').forEach(count => { count.textContent = data.total; });
                 status.textContent = data.mensaje;
                 history[push ? 'pushState' : 'replaceState'](null, '', url);
@@ -59,7 +62,9 @@ if (bank) {
     };
 
     search.addEventListener('input', event => {
-        if (!event.isComposing) update(filterUrl(), { delay: 350 });
+        if (event.isComposing) return;
+        const delay = event.inputType === 'insertReplacementText' ? 0 : 350;
+        update(filterUrl(), { delay });
     });
     search.addEventListener('compositionstart', () => {
         clearTimeout(timer);
@@ -93,6 +98,12 @@ if (bank) {
         const link = event.target.closest('nav a[href]');
         if (!link || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
         event.preventDefault();
+        const filters = filterUrl();
+        // Los enlaces visibles pueden pertenecer al tema anterior mientras llega la respuesta.
+        if (filters.search !== displayedFilters) {
+            if (results.getAttribute('aria-busy') === 'false') update(filters);
+            return;
+        }
         update(new URL(link.href), { push: true, focus: true });
     });
     window.addEventListener('popstate', () => {

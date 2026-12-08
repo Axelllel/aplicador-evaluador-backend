@@ -13,6 +13,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests;
 
+use App\Support\PonderacionExamen;
 use Illuminate\Foundation\Http\FormRequest;
 
 class PonderacionPreguntaRequest extends FormRequest
@@ -26,7 +27,7 @@ class PonderacionPreguntaRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'nueva_ponderacion' => ['required', 'numeric', 'gt:0', 'lte:100', 'decimal:0,2'],
+            'nueva_ponderacion' => PonderacionExamen::REGLAS,
         ];
     }
 }

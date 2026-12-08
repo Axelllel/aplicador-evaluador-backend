@@ -68,6 +68,8 @@ class SesionController extends Controller
         $vuelta = redirect()->route('login')->onlyInput('email');
 
         return match (true) {
+            ($respuesta->cuerpo['code'] ?? '') === 'EMAIL_NOT_CONFIRMED' => redirect()->route('registro.confirmar')->onlyInput('email'),
+            ($respuesta->cuerpo['code'] ?? '') === 'ACCOUNT_SUSPENDED' => $vuelta->with('error', __('sesion.cuenta_suspendida')),
             $respuesta->estado === 401 => $vuelta->withErrors(['email' => __('sesion.credenciales_invalidas')]),
             $respuesta->esSinPermiso() => $vuelta->with('error', __('sesion.cuenta_no_registrada')),
             $respuesta->esDemasiadasPeticiones() => $vuelta->with('aviso', __('mensajes.aviso.demasiados_intentos')),

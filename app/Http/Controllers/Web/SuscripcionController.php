@@ -22,6 +22,7 @@ use App\Services\CotizacionPlanService;
 use App\Services\PaginadorPanel;
 use App\Services\PanelApiService;
 use App\Services\PlanDocenteService;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -49,6 +50,7 @@ class SuscripcionController extends Controller
 
         return view('suscripcion.index', [
             'vigente' => $vigente,
+            'finVigencia' => $this->finVigencia($vigente),
             'nombresDePlanes' => $planes->pluck('nombre', 'id'),
             'pagos' => $this->paginador->paginar($pagos, $solicitud->integer('page', 1)),
         ]);
@@ -57,27 +59,40 @@ class SuscripcionController extends Controller
     /**
      * Muestra la cotización por capacidad y los paquetes registrados.
      */
-    public function catalogo(CotizacionPlanRequest $solicitud, CotizacionPlanService $cotizador): View
+    public function catalogo(CotizacionPlanRequest $solicitud, CotizacionPlanService $cotizador): View|RedirectResponse
     {
         $planes = $this->consultas->planes()->sortBy('precio')->values();
         $vigente = $this->planes->planVigente($planes, $this->consultas->pagos());
 
-        return view('suscripcion.planes', $this->cotizacion($solicitud, $cotizador) + [
+        $opciones = $cotizador->opcionesPara($vigente['plan'] ?? null);
+        $cotizacion = $this->cotizacion($solicitud, $cotizador, $opciones);
+        if ($cotizacion === null && $solicitud->hasAny(array_keys($opciones))) {
+            return $this->reduccionBloqueada();
+        }
+
+        return view('suscripcion.planes', [
             'planes' => $planes,
             'idDelPlanVigente' => $vigente !== null ? (int) $vigente['plan']['id'] : null,
-            'opcionesDeGrupos' => range(1, CotizacionPlanService::MAX_GRUPOS),
-            'opcionesDeAlumnos' => CotizacionPlanService::ALUMNOS_POR_GRUPO,
-            'opcionesDePreguntas' => CotizacionPlanService::PREGUNTAS,
+            'finVigencia' => $this->finVigencia($vigente),
+            'opciones' => $opciones,
+            'cotizacionDisponible' => $cotizacion !== null,
             'tarifasCentavos' => CotizacionPlanService::TARIFAS_CENTAVOS,
-        ]);
+        ] + ($cotizacion ?? []));
     }
 
-    public function resumenDePago(CotizacionPlanRequest $solicitud, CotizacionPlanService $cotizador): View
+    public function resumenDePago(CotizacionPlanRequest $solicitud, CotizacionPlanService $cotizador): View|RedirectResponse
     {
-        return view('suscripcion.pago', $this->cotizacion($solicitud, $cotizador) + ['operacionId' => (string) Str::uuid()]);
+        $vigente = $this->planes->planVigente($this->consultas->planes(), $this->consultas->pagos());
+        $opciones = $cotizador->opcionesPara($vigente['plan'] ?? null);
+        $cotizacion = $this->cotizacion($solicitud, $cotizador, $opciones);
+        if ($cotizacion === null) {
+            return $this->reduccionBloqueada();
+        }
+
+        return view('suscripcion.pago', $cotizacion + ['operacionId' => (string) Str::uuid(), 'planVigente' => $vigente !== null]);
     }
 
-    public function revisarDatosDePago(CotizacionPlanRequest $solicitud, CotizacionPlanService $cotizador): View
+    public function revisarDatosDePago(CotizacionPlanRequest $solicitud, CotizacionPlanService $cotizador): View|RedirectResponse
     {
         $datos = $solicitud->validate([
             'titular' => ['required', 'string', 'min:2', 'max:150'],
@@ -87,7 +102,9 @@ class SuscripcionController extends Controller
             'correo_facturacion' => __('suscripcion.resumen_pago.tarjeta.correo'),
         ]);
 
-        return view('suscripcion.pago', $this->cotizacion($solicitud, $cotizador) + ['datosRevisados' => $datos, 'operacionId' => (string) Str::uuid()]);
+        $resumen = $this->resumenDePago($solicitud, $cotizador);
+
+        return $resumen instanceof View ? $resumen->with('datosRevisados', $datos) : $resumen;
     }
 
     public function simularPago(SimularPagoRequest $solicitud, PanelApiService $api): RedirectResponse
@@ -95,6 +112,9 @@ class SuscripcionController extends Controller
         $respuesta = $api->post('/teacher/payments/simulate', $solicitud->validated());
         if (in_array($respuesta->estado, [200, 201], true) && $respuesta->dato('simulado') === true && $respuesta->dato('pago_id')) {
             return redirect()->route('panel.suscripcion')->with('pago_confirmado', $respuesta->datos());
+        }
+        if (($respuesta->cuerpo['code'] ?? null) === 'PLAN_REDUCTION_LOCKED') {
+            return $this->reduccionBloqueada();
         }
         $seleccion = $solicitud->only(['grupos', 'alumnos', 'preguntas']);
         $mensaje = $respuesta->cuerpo['message'] ?? __('suscripcion.simulacion.error');
@@ -104,18 +124,36 @@ class SuscripcionController extends Controller
             ->withErrors($respuesta->errores())->with('error', $mensaje);
     }
 
-    /** @return array{grupos: int, alumnos: int, preguntas: int, precioCentavos: int} */
-    private function cotizacion(CotizacionPlanRequest $solicitud, CotizacionPlanService $cotizador): array
+    private function reduccionBloqueada(): RedirectResponse
     {
-        $grupos = $solicitud->integer('grupos', 1);
-        $alumnos = $solicitud->integer('alumnos', CotizacionPlanService::ALUMNOS_POR_GRUPO[0]);
-        $preguntas = $solicitud->integer('preguntas', CotizacionPlanService::PREGUNTAS[0]);
+        return redirect()->route('panel.suscripcion.planes')->with('aviso', __('suscripcion.cotizacion.reduccion_bloqueada'));
+    }
 
-        return [
-            'grupos' => $grupos,
-            'alumnos' => $alumnos,
-            'preguntas' => $preguntas,
-            'precioCentavos' => $cotizador->centavos($grupos, $alumnos, $preguntas),
-        ];
+    private function finVigencia(?array $vigente): ?string
+    {
+        if ($vigente === null) {
+            return null;
+        }
+        $fecha = CarbonImmutable::parse($vigente['pago']['fecha_fin_vigencia'])
+            ->setTimezone(config('app.timezone_docente', 'America/Mexico_City'));
+
+        return $fecha->format('d/m/Y H:i:s').' (UTC'.$fecha->format('P').')';
+    }
+
+    /** @return array{grupos: int, alumnos: int, preguntas: int, precioCentavos: int}|null */
+    private function cotizacion(CotizacionPlanRequest $solicitud, CotizacionPlanService $cotizador, array $opciones): ?array
+    {
+        $seleccion = [];
+        foreach ($opciones as $campo => $valores) {
+            $valor = $solicitud->integer($campo, $valores[0] ?? 0);
+            if (! in_array($valor, $valores, true)) {
+                return null;
+            }
+            $seleccion[$campo] = $valor;
+        }
+
+        $seleccion['precioCentavos'] = $cotizador->centavos($seleccion['grupos'], $seleccion['alumnos'], $seleccion['preguntas']);
+
+        return $seleccion;
     }
 }

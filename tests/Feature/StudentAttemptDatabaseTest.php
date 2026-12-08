@@ -54,8 +54,10 @@ class StudentAttemptDatabaseTest extends TestCase
             foreach (['20261025194447_seguridad_roles.sql', '20261026211000_fn_registrar_respuesta.sql',
                 '20261026213000_restringir_acceso_directo.sql', '20261026214000_rls_docente_grupo_pregunta.sql',
                 '20261026214500_rls_fase2_tablas_restantes.sql', '20261030010000_flujo_examen_evaluacion.sql',
+                '20261107053500_validar_folio_grupo.sql', '20261109130000_alumno_inscripcion_grupo_adicional.sql',
                 '20261109100000_examenes_publicados_portal_alumno.sql', '20261109120000_revision_y_resultados_portal_alumno.sql',
-                '20261109140000_historial_entregas_portal_alumno.sql', '20261109150000_credencial_alumno_pin.sql', '20261120200000_inicio_intento_movil_pin.sql', '20261120130000_asistencia_ia_groq.sql', '20261123010000_control_tiempo_intentos.sql', '20261123020000_recuperacion_pin_controlada.sql', '20261123030000_calificacion_en_segundo_plano.sql', '20261123040000_administracion_controlada.sql', '20261123050000_revocacion_sesiones_docente.sql', '20261124010000_calificacion_relacion_columnas.sql', '20261124020000_gestion_grupos_alumnos.sql', '20261123060000_evidencia_incidencias.sql', '20261130020000_detalle_resultados_alumno.sql', '20261201010000_portal_multigrupo_recuperacion_docente.sql', '20261201020000_ingreso_alumno_solo_pin.sql', '20261201030000_restablecer_pin_docente_nombre.sql', '20261204010000_examen_movil_sin_folio.sql'] as $file) {
+                '20261109140000_historial_entregas_portal_alumno.sql', '20261109150000_credencial_alumno_pin.sql', '20261120200000_inicio_intento_movil_pin.sql', '20261120130000_asistencia_ia_groq.sql', '20261123010000_control_tiempo_intentos.sql', '20261123020000_recuperacion_pin_controlada.sql', '20261123030000_calificacion_en_segundo_plano.sql', '20261123040000_administracion_controlada.sql', '20261123050000_revocacion_sesiones_docente.sql', '20261124010000_calificacion_relacion_columnas.sql', '20261124020000_gestion_grupos_alumnos.sql', '20261123060000_evidencia_incidencias.sql', '20261130020000_detalle_resultados_alumno.sql', '20261201010000_portal_multigrupo_recuperacion_docente.sql', '20261201020000_ingreso_alumno_solo_pin.sql', '20261201030000_restablecer_pin_docente_nombre.sql', '20261204010000_examen_movil_sin_folio.sql', '20261206210000_revision_notas_publicadas.sql', '20261206230000_vigencia_cursos.sql',
+                '20261206230100_actividades_cursos_finalizados.sql'] as $file) {
                 $sql = file_get_contents(base_path('supabase/migrations/'.$file));
                 if ($file === '20261025194447_seguridad_roles.sql' && $this->admin->query("SELECT 1 FROM pg_roles WHERE rolname='laravel_app'")->fetchColumn()) {
                     $sql = str_replace('CREATE ROLE laravel_app', 'ALTER ROLE laravel_app', $sql);
@@ -507,6 +509,9 @@ INSERT INTO public.examen_pregunta(id,apartado_id,pregunta_id,tiempo_segundos,po
         }
         $this->admin->exec(file_get_contents(base_path('supabase/migrations/20261120200000_inicio_intento_movil_pin.sql')));
         $this->admin->exec(file_get_contents(base_path('supabase/migrations/20261123020000_recuperacion_pin_controlada.sql')));
+        $this->admin->exec(file_get_contents(base_path('supabase/migrations/20261204010000_examen_movil_sin_folio.sql')));
+        $this->admin->exec(file_get_contents(base_path('supabase/migrations/20261206230000_vigencia_cursos.sql')));
+        $this->admin->exec(file_get_contents(base_path('supabase/migrations/20261206230100_actividades_cursos_finalizados.sql')));
         $this->postJson('/api/v1/student/exams/1/start', $this->credentials())->assertCreated();
     }
 
@@ -637,16 +642,18 @@ INSERT INTO public.examen_pregunta(id,apartado_id,pregunta_id,tiempo_segundos,po
         }
     }
 
-    public function test_background_worker_saves_an_estimate_without_promoting_it_to_a_final_grade(): void
+    #[DataProvider('examGradeScales')]
+    public function test_background_worker_saves_an_estimate_without_promoting_it_to_a_final_grade(string $scale, float $expected): void
     {
         $this->fixture();
+        $this->admin->prepare('UPDATE public.examen SET escala=? WHERE id=1')->execute([$scale]);
         config(['ai.enabled' => true, 'ai.automatic_grading' => true, 'ai.key' => 'test-only-key']);
         Http::preventStrayRequests();
         Http::fake(['api.groq.com/*' => function () {
             $this->assertSame(0, DB::transactionLevel());
 
             return Http::response(['choices' => [['finish_reason' => 'stop', 'message' => ['content' => json_encode([
-                'puntaje' => 85, 'justificacion' => 'Concepto correcto.', 'requiere_revision' => false, 'observaciones' => [],
+                'puntaje' => 85.51, 'justificacion' => 'Concepto correcto.', 'requiere_revision' => false, 'observaciones' => [],
             ])]]], 'usage' => ['total_tokens' => 250]]);
         }]);
         $token = $this->postJson('/api/v1/student/exams/1/start', $this->credentials())->assertCreated()->json('data.token_sesion');
@@ -657,15 +664,22 @@ INSERT INTO public.examen_pregunta(id,apartado_id,pregunta_id,tiempo_segundos,po
         $this->artisan('examenes:procesar-calificaciones')->assertSuccessful();
         Http::assertSentCount(1);
         $row = $this->admin->query('SELECT puntaje_ia,calificacion_final FROM public.respuesta_alumno')->fetch(PDO::FETCH_ASSOC);
-        $this->assertEquals(85, $row['puntaje_ia']);
+        $this->assertEquals(85.51, $row['puntaje_ia']);
         $this->assertNull($row['calificacion_final']);
+        config(['services.supabase.url' => 'https://auth.example.test', 'services.supabase.key' => 'test-key']);
+        Http::fake(['auth.example.test/*' => Http::response(['id' => self::TEACHER])]);
+        $this->withToken('docente-de-prueba')->getJson('/api/v1/teacher/attempts/1/answers')->assertOk()
+            ->assertJsonPath('data.respuestas.0.estado_automatico', 'completo')
+            ->assertJsonPath('data.respuestas.0.puntaje_ia', 85.51)->assertJsonPath('data.respuestas.0.calificacion_final', null);
         $this->postJson('/api/v2/student/attempts/result', ['token_sesion' => $token])->assertForbidden();
         $this->admin->exec("UPDATE public.examen SET resultado_visible='aproximado' WHERE id=1");
         $this->postJson('/api/v2/student/attempts/result', ['token_sesion' => $token])
-            ->assertOk()->assertJsonPath('data.calificacion', 8.5)->assertJsonPath('data.estado', 'aproximado')
-            ->assertJsonPath('data.preguntas.0.puntaje', 85)
+            ->assertOk()->assertJsonPath('data.calificacion', $expected)->assertJsonPath('data.estado', 'aproximado')
+            ->assertJsonPath('data.preguntas.0.puntaje', 85.51)
             ->assertJsonPath('data.preguntas.0.estado_calificacion', 'provisional')
             ->assertJsonPath('data.preguntas.0.respuesta_texto', 'Valor modificable');
+        $this->postJson('/api/v1/student/dashboard', $this->credentials())->assertOk()
+            ->assertJsonPath('data.entregas.0.estado', 'aproximado')->assertJsonPath('data.entregas.0.calificacion', $expected);
         $this->admin->exec("UPDATE public.examen SET resultado_visible='final' WHERE id=1");
         $this->postJson('/api/v2/student/attempts/result', ['token_sesion' => $token])->assertForbidden();
     }
@@ -725,6 +739,80 @@ INSERT INTO public.examen_pregunta(id,apartado_id,pregunta_id,tiempo_segundos,po
         } catch (QueryException $exception) {
             $this->assertSame('P0001', $exception->errorInfo[0]);
         }
+    }
+
+    public function test_expiration_closes_enrollment_and_new_attempts_and_keeps_previous_work_and_capacity(): void
+    {
+        $this->fixture();
+        $this->withoutMiddleware(VerifySupabaseToken::class);
+        $this->actingAs((new Docente)->forceFill(['id' => self::TEACHER]));
+        DB::selectOne("SELECT set_config('app.docente_id',?,false)", [self::TEACHER]);
+        $this->admin->exec("SELECT setval(pg_get_serial_sequence('public.grupo','id'),2)");
+        $this->admin->exec('UPDATE public.paquete SET max_grupos=2');
+        $this->postJson('/api/v1/teacher/groups', ['materia' => 'Otro curso'])->assertStatus(402);
+        $token = $this->postJson('/api/v1/student/exams/1/start', $this->credentials())
+            ->assertCreated()->json('data.token_sesion');
+
+        $this->admin->exec("UPDATE public.grupo SET vence_en=statement_timestamp() WHERE id=1");
+        $this->getJson('/api/v1/teacher/groups')->assertOk()
+            ->assertJsonPath('data.0.activo', false)->assertJsonPath('data.1.activo', true);
+        $this->assertFalse((bool) $this->admin->query("SELECT public.fn_validar_folio_grupo('FOLIO123')")->fetchColumn());
+        $this->assertSame(1, (int) $this->admin->query('SELECT count(*) FROM public.fn_actividades_portal_alumno(14,1)')->fetchColumn());
+        $this->assertSame(0, (int) $this->admin->query('SELECT count(*) FROM public.fn_actividades_portal_alumno(15,1)')->fetchColumn());
+        $this->postJson('/api/v1/student/dashboard', $this->credentials())->assertOk()
+            ->assertJsonPath('data.examenes.0.estado', 'disponible')->assertJsonPath('data.grupos.0.activo', false);
+        $this->postJson('/api/v1/student/exams/1/start', $this->credentials())
+            ->assertOk()->assertJsonPath('data.reanudado', true)->assertJsonPath('data.token_sesion', $token);
+        $this->admin->prepare('INSERT INTO public.credencial_alumno(alumno_id,codigo_hash) VALUES(15,?)')
+            ->execute([app(CredencialAlumnoService::class)->hashCodigo('WXYZ72')]);
+        $this->postJson('/api/v1/student/exams/1/start', ['codigo_acceso' => 'WXYZ72'])->assertNotFound();
+        $this->postJson('/api/v1/student/dashboard', ['codigo_acceso' => 'WXYZ72'])->assertOk()
+            ->assertJsonPath('data.examenes.0.estado', 'cerrado');
+        $this->postJson('/api/v1/grupos/unirse', ['folio_codigo' => 'FOLIO123', 'nombre' => 'Nuevo alumno'])
+            ->assertNotFound();
+        $this->patchJson('/api/v1/teacher/groups/1/vigencia', ['fecha_fin' => null])->assertNotFound();
+        $this->postJson('/api/v2/student/attempts/finish', ['token_sesion' => $token])
+            ->assertOk()->assertJsonPath('data.estado', 'finalizado');
+        $this->assertSame(1, (int) $this->admin->query('SELECT count(*) FROM public.fn_entregas_portal_alumno(14,NULL)')->fetchColumn());
+        $this->postJson('/api/v1/teacher/groups', ['materia' => 'Siguiente curso'])
+            ->assertCreated()->assertJsonPath('data.fecha_fin', null);
+    }
+
+    public function test_the_owner_can_set_change_and_clear_the_last_teaching_day(): void
+    {
+        $this->fixture();
+        $this->withoutMiddleware(VerifySupabaseToken::class);
+        $this->actingAs((new Docente)->forceFill(['id' => self::TEACHER]));
+        DB::selectOne("SELECT set_config('app.docente_id',?,false)", [self::TEACHER]);
+        $this->admin->exec("SELECT setval(pg_get_serial_sequence('public.grupo','id'),2)");
+        config(['app.timezone_docente' => 'America/Mexico_City']);
+        $hoy = now('America/Mexico_City')->toDateString();
+        $corte = now('America/Mexico_City')->addDay()->startOfDay();
+        $fecha = $corte->copy()->addMonth()->toDateString();
+        $id = $this->postJson('/api/v1/teacher/groups', ['materia' => 'Calendario', 'fecha_fin' => $hoy])
+            ->assertCreated()->assertJsonPath('data.fecha_fin', $hoy)->assertJsonPath('data.fecha_fin_minima', $hoy)
+            ->assertJsonPath('data.activo', true)->json('data.id');
+        $instante = $this->admin->query("SELECT extract(epoch FROM vence_en)::bigint FROM public.grupo WHERE id=".(int) $id)->fetchColumn();
+        $this->assertSame($corte->timestamp, (int) $instante);
+        $examen = [
+            'grupo_id' => $id, 'nombre' => 'Prueba', 'orden' => 'fijo', 'escala' => '0-10',
+            'plataforma_permitida' => 'ambas', 'fecha_apertura' => $corte->toIso8601String(),
+            'fecha_cierre' => $corte->copy()->addHour()->toIso8601String(),
+        ];
+        $this->postJson('/api/v1/teacher/exams', $examen)->assertUnprocessable()->assertJsonValidationErrors('fecha_apertura');
+        $ruta = '/api/v1/teacher/groups/'.$id.'/vigencia';
+        foreach ([[], ['fecha_fin' => '2024-02-30'], ['fecha_fin' => '1900-01-01']] as $invalido) {
+            $this->patchJson($ruta, $invalido)->assertUnprocessable()->assertJsonValidationErrors('fecha_fin');
+        }
+        $this->patchJson($ruta, ['fecha_fin' => $fecha])->assertOk()->assertJsonPath('data.fecha_fin', $fecha);
+        $this->getJson('/api/v1/teacher/groups')->assertJsonPath('data.2.fecha_fin', $fecha);
+        $this->patchJson($ruta, ['fecha_fin' => null])->assertOk()->assertJsonPath('data.fecha_fin', null);
+
+        $otro = '22222222-2222-4222-8222-222222222222';
+        $this->actingAs((new Docente)->forceFill(['id' => $otro]));
+        DB::selectOne("SELECT set_config('app.docente_id',?,false)", [$otro]);
+        $this->patchJson($ruta, ['fecha_fin' => $fecha])->assertNotFound();
+        $this->getJson('/api/v1/teacher/groups')->assertJsonCount(0, 'data');
     }
 
     public function test_group_deletion_cascades_academic_data_but_preserves_other_teachers_students_pins_and_bank(): void
@@ -1051,6 +1139,126 @@ INSERT INTO public.solicitud_ia(id,docente_id,tipo,huella,modelo,respuesta_id,re
         $this->postJson('/api/v2/student/attempts/questions', ['token_sesion' => $token])->assertOk()->assertJsonMissingPath('data.preguntas.0.enunciado');
         $this->postJson('/api/v1/student/attempts/questions', ['token_sesion' => $token])->assertConflict()->assertJsonPath('code', 'UPGRADE_REQUIRED');
         $this->postJson('/api/v1/student/attempts/answers', ['token_sesion' => $token, 'examen_pregunta_id' => 1, 'respuesta_texto' => 'Intento de eludir el control'])->assertConflict()->assertJsonPath('code', 'QUESTION_NOT_OPEN');
+    }
+
+    public static function examGradeScales(): array
+    {
+        return ['sobre diez' => ['0-10', 8.55], 'sobre cien' => ['0-100', 85.51]];
+    }
+
+    public function test_result_summary_and_breakdown_describe_the_same_manual_revision(): void
+    {
+        $this->fixture();
+        $this->admin->exec("UPDATE public.examen SET resultado_visible='final' WHERE id=1;
+            INSERT INTO public.intento_examen(id,examen_id,alumno_id,estado,fecha_entrega) VALUES(1,1,14,'finalizado',now());
+            INSERT INTO public.respuesta_alumno(intento_id,examen_pregunta_id,calificacion_final,revisada_manual) VALUES(1,1,85.50,true)");
+        $token = $this->admin->query('SELECT token_sesion FROM public.intento_examen WHERE id=1')->fetchColumn();
+        // La segunda conexión guarda una corrección justo después de la primera lectura del resultado.
+        $corrected = false;
+        DB::listen(function ($query) use (&$corrected): void {
+            if (! $corrected && (str_contains($query->sql, 'fn_resultado_alumno(') || str_contains($query->sql, 'fn_revision_portal_alumno('))) {
+                $this->admin->exec('UPDATE public.respuesta_alumno SET calificacion_final=0 WHERE intento_id=1');
+                $corrected = true;
+            }
+        });
+        $url = '/api/v2/student/attempts/result';
+        $this->postJson($url, ['token_sesion' => $token])->assertOk()
+            ->assertJsonPath('data.calificacion', 8.55)->assertJsonPath('data.preguntas.0.puntaje', 85.5);
+        $this->postJson($url, ['token_sesion' => $token])->assertOk()
+            ->assertJsonPath('data.calificacion', 0)->assertJsonPath('data.preguntas.0.puntaje', 0);
+    }
+
+    #[DataProvider('examGradeScales')]
+    public function test_weighted_manual_grades_match_across_results_and_publications(string $scale, float $expected): void
+    {
+        $this->fixture();
+        $this->admin->prepare("UPDATE public.examen SET escala=?, resultado_visible='final' WHERE id=1")->execute([$scale]);
+        $this->admin->exec("UPDATE public.apartado SET cantidad_preguntas=2 WHERE id=1;
+            UPDATE public.examen_pregunta SET ponderacion=90 WHERE id=1;
+            INSERT INTO public.pregunta(id,docente_id,tipo,enunciado,respuesta_modelo)
+                SELECT 2,docente_id,tipo,'Segunda pregunta','Otra referencia' FROM public.pregunta WHERE id=1;
+            INSERT INTO public.examen_pregunta(id,apartado_id,pregunta_id,tiempo_segundos,ponderacion,respuesta_modelo_snapshot)
+                VALUES (2,1,2,60,10,'Otra referencia');");
+        $token = $this->postJson('/api/v1/student/exams/1/start', $this->credentials())->assertCreated()->json('data.token_sesion');
+        $session = ['token_sesion' => $token];
+        foreach ([1, 2] as $id) {
+            $this->postJson('/api/v1/student/attempts/answers', $session + ['examen_pregunta_id' => $id, 'respuesta_texto' => 'Mi respuesta'])->assertOk();
+        }
+        $this->postJson('/api/v1/student/attempts/finish', $session)->assertOk();
+
+        config(['services.supabase.url' => 'https://auth.example.test', 'services.supabase.key' => 'test-key']);
+        Http::fake(['auth.example.test/*' => Http::response(['id' => self::TEACHER])]);
+        $this->withToken('docente-de-prueba');
+        $resultsUrl = '/api/v1/teacher/exams/1/results';
+        $dashboardUrl = '/api/v1/student/dashboard';
+        $this->getJson($resultsUrl)->assertOk()->assertJsonPath('data.resultados.0.completo', false)
+            ->assertJsonPath('data.resultados.0.calificacion', null);
+        $this->getJson('/api/v1/teacher/attempts/1/answers')->assertOk()->assertJsonCount(2, 'data.respuestas')
+            ->assertJsonPath('data.respuestas.0.estado_automatico', 'pendiente')
+            ->assertJsonPath('data.respuestas.0.calificacion_final', null)->assertJsonPath('data.respuestas.0.puntaje_ia', null);
+        $blankToken = $this->admin->query("INSERT INTO public.intento_examen(examen_id,alumno_id,estado,fecha_entrega)
+            VALUES(1,15,'finalizado',now()) RETURNING token_sesion")->fetchColumn();
+        $this->getJson($resultsUrl)->assertOk()->assertJsonPath('data.resultados.1.completo', true)->assertJsonPath('data.resultados.1.calificacion', 0);
+        $this->postJson('/api/v2/student/attempts/result', ['token_sesion' => $blankToken])->assertOk()
+            ->assertJsonPath('data.calificacion', 0)->assertJsonPath('data.preguntas.0.respondida', false);
+        $this->postJson($dashboardUrl, $this->credentials())->assertOk()
+            ->assertJsonPath('data.entregas.0.estado', 'en_revision')->assertJsonPath('data.entregas.0.calificacion', null);
+        $this->postJson('/api/v2/student/attempts/result', $session)->assertForbidden();
+
+        $this->patchJson('/api/v1/teacher/answers/1/grade', ['calificacion' => '95.01'])->assertOk()
+            ->assertJsonPath('data.calificacion', 95.01);
+        $this->getJson($resultsUrl)->assertOk()->assertJsonPath('data.resultados.0.calificacion', null);
+        $this->patchJson('/api/v1/teacher/attempts/1/grades', ['respuestas' => [['id' => 2, 'calificacion' => '0']]])
+            ->assertOk()->assertJsonPath('data.actualizadas', 1);
+        $this->assertSame(['95.01', '0.00'], $this->admin->query(
+            'SELECT calificacion_final FROM public.respuesta_alumno ORDER BY id'
+        )->fetchAll(PDO::FETCH_COLUMN));
+        $this->getJson('/api/v1/teacher/attempts/1/answers')->assertOk()
+            ->assertJsonPath('data.respuestas.0.calificacion_final', 95.01)->assertJsonPath('data.respuestas.0.ponderacion', 90)
+            ->assertJsonPath('data.respuestas.1.calificacion_final', 0)->assertJsonPath('data.respuestas.1.revisada_manual', true);
+        $this->getJson($resultsUrl)->assertOk()->assertJsonPath('data.resultados.0.completo', true)
+            ->assertJsonPath('data.resultados.0.escala', $scale)->assertJsonPath('data.resultados.0.calificacion', $expected);
+        foreach (['v1', 'v2'] as $version) {
+            $this->postJson("/api/$version/student/attempts/result", $session)->assertOk()
+                ->assertJsonPath('data.escala', $scale)->assertJsonPath('data.calificacion', $expected)
+                ->assertJsonPath('data.preguntas.0.puntaje', 95.01)->assertJsonPath('data.preguntas.1.puntaje', 0);
+        }
+        $this->postJson($dashboardUrl, $this->credentials())->assertOk()->assertJsonPath('data.entregas.0.estado', 'final')
+            ->assertJsonPath('data.entregas.0.escala', $scale)->assertJsonPath('data.entregas.0.calificacion', $expected);
+        $this->withSession(['bbb.student' => ['alumno_id' => 14, 'credencial_version' => 1, 'grupo_id' => 1, 'materia' => 'Curso', 'nombre' => 'Alumno']]);
+        $this->postJson('/alumno/api/resultado?intento=1')->assertOk()->assertJsonPath('data.calificacion', $expected);
+        $this->get('/alumno/calificaciones')->assertOk()->assertSee('<strong>'.$expected.'</strong>', false);
+
+        $this->patchJson('/api/v1/teacher/answers/1/grade', ['calificacion' => 0])->assertUnprocessable();
+        $this->patchJson('/api/v1/teacher/answers/1/grade', ['calificacion' => 0, 'motivo' => 'Corrección de la revisión'])->assertOk();
+        $this->getJson($resultsUrl)->assertOk()->assertJsonPath('data.resultados.0.calificacion', 0);
+        $this->postJson($dashboardUrl, $this->credentials())->assertOk()->assertJsonPath('data.entregas.0.calificacion', 0);
+        $this->assertEquals(0, $this->admin->query('SELECT calificacion_final FROM public.respuesta_alumno WHERE id=1')->fetchColumn());
+        $this->admin->exec("UPDATE public.examen SET resultado_visible='oculto' WHERE id=1");
+        $this->getJson($resultsUrl)->assertOk()->assertJsonPath('data.resultados.0.calificacion', 0);
+        $this->postJson('/api/v2/student/attempts/result', $session)->assertForbidden();
+        $this->postJson($dashboardUrl, $this->credentials())->assertOk()
+            ->assertJsonPath('data.entregas.0.estado', 'sin_publicar')->assertJsonPath('data.entregas.0.calificacion', null);
+    }
+
+    #[DataProvider('examGradeScales')]
+    public function test_review_returns_the_published_grade_for_matching_questions_with_legacy_options(string $scale, float $expected): void
+    {
+        $this->fixture();
+        $this->admin->prepare("UPDATE public.examen SET escala=?, resultado_visible='final' WHERE id=1")->execute([$scale]);
+        $this->admin->exec("UPDATE public.apartado SET tipo='relacion_columnas' WHERE id=1;
+            UPDATE public.pregunta SET tipo='relacion_columnas', opciones='{\"A\":\"B\"}' WHERE id=1;
+            INSERT INTO public.intento_examen(id,examen_id,alumno_id,estado,fecha_entrega) VALUES(1,1,14,'finalizado',now());
+            INSERT INTO public.respuesta_alumno(intento_id,examen_pregunta_id,respuesta_texto,calificacion_final,revisada_manual)
+                VALUES(1,1,'Respuesta guardada',85.51,true)");
+        $token = $this->admin->query('SELECT token_sesion FROM public.intento_examen WHERE id=1')->fetchColumn();
+        $this->postJson('/api/v1/student/dashboard', $this->credentials())->assertOk()->assertJsonPath('data.entregas.0.calificacion', $expected);
+        $this->postJson('/api/v2/student/attempts/result', ['token_sesion' => $token])->assertOk()
+            ->assertJsonPath('data.calificacion', $expected)->assertJsonPath('data.preguntas.0.puntaje', 85.51)
+            ->assertJsonPath('data.preguntas.0.conceptos', [])->assertJsonMissingPath('data.preguntas.0.respuesta_modelo');
+        $this->withSession(['bbb.student' => ['alumno_id' => 14, 'credencial_version' => 1, 'grupo_id' => 1, 'materia' => 'Curso', 'nombre' => 'Alumno']]);
+        $this->postJson('/alumno/api/resultado?intento=1')->assertOk()->assertJsonPath('data.calificacion', $expected)
+            ->assertJsonPath('data.preguntas.0.respuesta_texto', 'Respuesta guardada');
     }
 
     public function test_published_results_include_own_answers_for_mobile_and_web_without_disclosing_other_students_or_keys(): void

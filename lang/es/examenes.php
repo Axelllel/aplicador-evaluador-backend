@@ -35,6 +35,7 @@ return [
     ],
 
     'errores' => [
+        'tope_ponderacion' => 'El total superaría el 100.00 %. La ponderación disponible es :disponible %.',
         'resumen' => 'No se pudo crear el examen. Revisa lo siguiente:',
         'apertura_pasada' => 'La fecha de apertura no puede estar en el pasado.',
         'apertura_antigua' => 'La fecha de apertura debe ser posterior al año :anio.',
@@ -119,8 +120,15 @@ return [
         'completa_previa' => 'Al guardar esta pregunta completarás el 100 %.',
         'sin_tipo' => 'No hay preguntas disponibles de este tipo. Elige otro tipo o agrega una en el banco.',
         'falta' => 'Falta asignar :valor % para completar el examen.',
-        'exceso' => 'La ponderación excede el total por :valor %. Ajusta los porcentajes antes de publicar.',
-        'total_previo' => 'Total al agregar esta pregunta: :valor %.',
+        'exceso' => 'El total excede el límite por :valor %.',
+        'sanear' => 'Puedes reducir las ponderaciones en varios pasos hasta llegar al 100.00 %.',
+        'solo_reduccion' => 'El borrador supera el 100.00 %. Para guardar esta pregunta, reduce su ponderación actual de :valor %.',
+        'ya_minima' => 'Esta pregunta ya tiene el mínimo de 0.01 %. Reduce la ponderación de otra pregunta.',
+        'reduccion_previa' => 'Puedes guardar esta reducción. Aún quedarán :valor % por ajustar.',
+        'total_previo' => 'Al guardar, el total será de :valor %.',
+        'disponible' => 'Puedes asignar hasta :valor % a esta pregunta.',
+        'sin_saldo' => 'Reduce una ponderación guardada para liberar porcentaje.',
+        'formato' => 'Introduce un porcentaje mayor que cero con un máximo de dos decimales.',
     ],
 
 ];

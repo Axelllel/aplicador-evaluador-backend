@@ -82,12 +82,7 @@
                         @php($registroEstado = session('registro_estado'))
                         <section class="registration-notice" role="status" tabindex="-1" data-focus-notice aria-labelledby="registration-notice-title">
                             <div class="registration-notice-icon" aria-hidden="true"><x-icon name="paper-airplane" /></div>
-                            @if ($registroEstado['estado'] === 'confirmation_required')
-                                <h2 id="registration-notice-title">{{ __('registro.confirmacion.titulo') }}</h2>
-                                <p>{{ $registroEstado['correo_solicitado'] ? __('registro.confirmacion.solicitado') : __('registro.confirmacion.pendiente') }}</p>
-                                <ol><li>{{ __('registro.confirmacion.paso_uno') }}</li><li>{{ __('registro.confirmacion.paso_dos') }}</li><li>{{ __('registro.confirmacion.paso_tres') }}</li></ol>
-                                <p class="registration-notice-help">{{ __('registro.confirmacion.sin_correo') }}</p>
-                            @elseif ($registroEstado['estado'] === 'ready')
+                            @if ($registroEstado['estado'] === 'ready')
                                 <h2 id="registration-notice-title">{{ __('registro.confirmacion.lista_titulo') }}</h2><p>{{ __('registro.confirmacion.lista') }}</p>
                             @else
                                 <h2 id="registration-notice-title">{{ __('registro.confirmacion.procesando_titulo') }}</h2><p>{{ __('registro.confirmacion.procesando') }}</p>
@@ -108,7 +103,7 @@
                         <div class="login-notice-ok login-notice" role="status"><strong>{{ __('mensajes.tipos.info') }}.</strong> {{ session('info') }}</div>
                     @endif
 
-                    <form method="POST" action="{{ route('sesion.store') }}" novalidate data-submit-message="{{ __('sesion.estado_ingresando') }}">
+                    <form method="POST" action="{{ route('sesion.store') }}" data-submit-message="{{ __('sesion.estado_ingresando') }}">
                         @csrf
                         <div class="teacher-field">
                             <label for="teacher-email">{{ __('sesion.campos.email') }}</label>
@@ -125,11 +120,12 @@
 
                         <div class="teacher-field">
                             <label for="teacher-password">{{ __('sesion.campos.password') }}</label>
-                            <div class="input-wrap @error('password') has-error border-error @enderror">
+                            <div class="input-wrap bbb-password @error('password') has-error border-error @enderror">
                                 <input id="teacher-password" name="password" type="password"
                                        autocomplete="current-password" placeholder="Ingresa tu contraseña"
                                        maxlength="200" required
                                        @error('password') aria-invalid="true" aria-describedby="teacher-password-error" @enderror>
+                                <x-ver-contrasena campo="teacher-password" />
                             </div>
                             @error('password')
                                 <p class="form-error" id="teacher-password-error" role="alert">{{ \Illuminate\Support\Str::ucfirst($message) }}</p>
@@ -146,6 +142,7 @@
                     <p class="teacher-register">{{ __('sesion.sin_cuenta') }}
                         <a href="{{ route('registro') }}">{{ __('sesion.crear_cuenta') }}</a>
                     </p>
+                    <p class="teacher-register"><a href="{{ route('registro.confirmar') }}">{{ __('registro.confirmacion.verificar') }}</a></p>
                     @if (app()->environment('local'))
                         <a class="login-dev-link" href="{{ route('guia-estilo') }}">{{ __('sesion.demostracion.ver_guia_de_estilo') }}</a>
                     @endif

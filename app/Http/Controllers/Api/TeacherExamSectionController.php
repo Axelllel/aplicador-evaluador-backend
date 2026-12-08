@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Api\Concerns\ModificaExamenBorrador;
 use App\Http\Controllers\Controller;
+use App\Support\PonderacionExamen;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -79,7 +80,7 @@ class TeacherExamSectionController extends Controller
         $datos = $request->validate([
             'pregunta_id' => ['required', 'integer', 'min:1'],
             'tiempo_segundos' => ['required', 'integer', 'min:1', 'max:7200'],
-            'ponderacion' => ['required', 'numeric', 'gt:0', 'lte:100', 'decimal:0,2'],
+            'ponderacion' => PonderacionExamen::REGLAS,
         ]);
         $docenteId = (string) $request->user()->getAuthIdentifier();
 
@@ -116,6 +117,8 @@ class TeacherExamSectionController extends Controller
                 return response()->json(['message' => 'La pregunta ya pertenece a este examen.'], 409);
             }
 
+            PonderacionExamen::validarDisponible($examenId, PonderacionExamen::centesimas($datos['ponderacion']));
+
             // La respuesta modelo se copia del banco a un snapshot inmutable
             // de esta asignacion, y jamas se recibe del cliente.
             $id = $this->insertarPreguntaCompartida([
@@ -142,7 +145,7 @@ class TeacherExamSectionController extends Controller
         $datos = $request->validate([
             'pregunta_id' => ['required', 'integer', 'min:1'],
             'tiempo_segundos' => ['required', 'integer', 'min:1', 'max:7200'],
-            'ponderacion' => ['required', 'numeric', 'gt:0', 'lte:100', 'decimal:0,2'],
+            'ponderacion' => PonderacionExamen::REGLAS,
         ]);
         $docenteId = (string) $request->user()->getAuthIdentifier();
 
@@ -159,6 +162,8 @@ class TeacherExamSectionController extends Controller
             if ($repetida) {
                 return response()->json(['message' => 'La pregunta ya pertenece a este examen.'], 409);
             }
+
+            PonderacionExamen::validarDisponible($examenId, PonderacionExamen::centesimas($datos['ponderacion']));
 
             $apartadoId = DB::table('apartado')->where('examen_id', $examenId)
                 ->where('tipo', $pregunta->tipo)->orderBy('id')->value('id');
@@ -198,19 +203,21 @@ class TeacherExamSectionController extends Controller
     public function updateWeight(Request $request, int $examenId, int $examenPreguntaId): JsonResponse
     {
         $datos = $request->validate([
-            'ponderacion' => ['required', 'numeric', 'gt:0', 'lte:100', 'decimal:0,2'],
+            'ponderacion' => PonderacionExamen::REGLAS,
         ]);
         $docenteId = (string) $request->user()->getAuthIdentifier();
 
         return $this->modificarBorrador($examenId, $docenteId, function () use ($examenId, $examenPreguntaId, $datos): JsonResponse {
-            $actualizadas = DB::table('examen_pregunta')
+            $consulta = DB::table('examen_pregunta')
                 ->where('id', $examenPreguntaId)
-                ->whereIn('apartado_id', DB::table('apartado')->select('id')->where('examen_id', $examenId))
-                ->update(['ponderacion' => $datos['ponderacion']]);
-
-            if ($actualizadas === 0) {
+                ->whereIn('apartado_id', DB::table('apartado')->select('id')->where('examen_id', $examenId));
+            $asignacion = $consulta->first(['id', 'ponderacion']);
+            if (! $asignacion) {
                 return response()->json(['message' => 'Pregunta no disponible en este examen.'], 404);
             }
+
+            PonderacionExamen::validarDisponible($examenId, PonderacionExamen::centesimas($datos['ponderacion']), $asignacion);
+            $consulta->update(['ponderacion' => $datos['ponderacion']]);
 
             return response()->json(['data' => [
                 'examen_pregunta_id' => $examenPreguntaId,

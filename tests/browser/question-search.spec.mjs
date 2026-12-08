@@ -45,6 +45,66 @@ test('el banco busca al escribir, pagina, limpia y conserva el borrador', async 
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
+test('elegir un tema mientras se ve el paginador anterior conserva el nuevo filtro', async ({ page }) => {
+    const consultas = [];
+    let responder;
+    const pendiente = new Promise(resolve => { responder = resolve; });
+    await page.route('**/banco-de-preguntas?*', async route => {
+        const filtros = new URL(route.request().url()).searchParams;
+        consultas.push([filtros.get('q'), filtros.get('page')]);
+        if (filtros.get('q') === 'energía') {
+            await pendiente;
+            await route.fulfill({ json: { html: '<p>Resultado de energía</p>', total: 1, mensaje: '1 pregunta encontrada.' } });
+            return;
+        }
+        await route.fulfill({ json: { html: await partial('first'), total: 18, mensaje: '18 preguntas encontradas.' } });
+    });
+    await page.goto('/qa-bank.html');
+    const buscador = page.getByRole('search', { name: 'Filtros por tema' }).getByRole('combobox', { name: 'Buscar por tema o enunciado' });
+    await buscador.fill('fotosint');
+    await expect(page).toHaveURL(/q=fotosint$/);
+
+    // El menú nativo pertenece al navegador. Reproducimos la confirmación de una opción real del datalist.
+    const iniciada = page.waitForRequest(request => new URL(request.url()).searchParams.get('q') === 'energía');
+    await buscador.evaluate(input => {
+        input.value = Array.from(input.list.options).find(option => option.value === 'energía').value;
+        input.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertReplacementText' }));
+    });
+    await iniciada;
+    try {
+        await page.locator('#resultados-preguntas a[rel=next]').click();
+    } finally {
+        responder();
+    }
+    await expect(page.locator('[data-question-results]')).toHaveText('Resultado de energía');
+    await expect(buscador).toHaveValue('energía');
+    expect(new URL(page.url()).searchParams.get('q')).toBe('energía');
+    expect(consultas).toEqual([['fotosint', null], ['energía', null]]);
+});
+
+test.describe('banco sin JavaScript', () => {
+    test.use({ javaScriptEnabled: false });
+
+    test('Buscar envía los dos filtros por GET y Limpiar navega al banco completo', async ({ page }) => {
+        await page.route('**/banco-de-preguntas*', route => route.fulfill({ contentType: 'text/plain', body: 'OK' }));
+        await page.goto('/qa-bank.html');
+        const filtros = page.getByRole('search', { name: 'Filtros por tema' });
+        await filtros.getByLabel('Buscar por tema o enunciado').fill('C++');
+        await filtros.getByLabel('Filtrar por tipo').selectOption('programacion');
+        const navegacion = page.waitForRequest(request => request.isNavigationRequest());
+        await filtros.getByRole('button', { name: 'Buscar' }).click();
+        const solicitud = await navegacion;
+        expect(solicitud.method()).toBe('GET');
+        const url = new URL(solicitud.url());
+        expect(url.pathname).toBe('/banco-de-preguntas');
+        expect(Object.fromEntries(url.searchParams)).toEqual({ q: 'C++', tipo: 'programacion' });
+
+        await page.goBack();
+        await filtros.getByRole('link', { name: 'Limpiar filtros' }).click();
+        await expect(page).toHaveURL('/banco-de-preguntas');
+    });
+});
+
 test('una respuesta anterior no reemplaza la búsqueda nueva y un error permite reintentar', async ({ page }) => {
     let releaseOld;
     const oldResponse = new Promise(resolve => { releaseOld = resolve; });
