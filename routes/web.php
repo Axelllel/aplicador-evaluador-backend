@@ -17,6 +17,7 @@ use App\Http\Controllers\Web\AdministracionController;
 use App\Http\Controllers\Web\ApartadoController;
 use App\Http\Controllers\Web\AsistenciaIaController;
 use App\Http\Controllers\Web\EstadisticaController;
+use App\Http\Controllers\Web\EvaluacionGrupoController;
 use App\Http\Controllers\Web\ExamenController;
 use App\Http\Controllers\Web\GrupoController;
 use App\Http\Controllers\Web\GuiaEstiloController;
@@ -68,6 +69,12 @@ Route::middleware('panel.sesion')->group(function (): void {
 
     Route::get('/grupos', [GrupoController::class, 'index'])->name('panel.grupos');
     Route::post('/grupos', [GrupoController::class, 'store'])->name('panel.grupos.store');
+    Route::get('/grupos/{grupo}/evaluaciones', [EvaluacionGrupoController::class, 'index'])
+        ->whereNumber('grupo')->name('panel.grupos.evaluaciones');
+    Route::post('/grupos/{grupo}/evaluaciones', [EvaluacionGrupoController::class, 'store'])
+        ->whereNumber('grupo')->name('panel.grupos.evaluaciones.store');
+    Route::patch('/grupos/{grupo}/evaluaciones/{evaluacion}/alumnos/{alumno}', [EvaluacionGrupoController::class, 'grades'])
+        ->whereNumber(['grupo', 'evaluacion', 'alumno'])->name('panel.grupos.evaluaciones.notas');
     Route::get('/grupos/{grupo}/alumnos', [GrupoController::class, 'students'])
         ->whereNumber('grupo')->name('panel.grupos.alumnos');
     Route::get('/grupos/{grupo}/eliminar', [GrupoController::class, 'confirmarEliminacion'])->whereNumber('grupo')->name('panel.grupos.confirmar-eliminacion');

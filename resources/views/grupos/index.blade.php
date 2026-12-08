@@ -40,6 +40,19 @@
                         :ayuda="__('grupos.nuevo.ayuda')"
                         maxlength="150"
                     />
+                    <fieldset class="space-y-2">
+                        <legend class="text-sm font-semibold text-primario">¿Agregar una escala de evaluación?</legend>
+                        <p id="ayuda-escala" class="text-sm text-texto-suave">Define rubros como exámenes, tareas o proyectos para calcular la nota del grupo.</p>
+                        <div class="flex flex-wrap gap-3">
+                            @foreach (['0' => 'No, continuar', '1' => 'Sí, configurar'] as $valor => $texto)
+                                <label class="flex cursor-pointer items-center gap-2 rounded-lg border border-borde px-3 py-2 text-sm text-primario">
+                                    <input type="radio" name="configurar_evaluacion" value="{{ $valor }}" aria-describedby="ayuda-escala"
+                                        @checked((string) old('configurar_evaluacion', '0') === (string) $valor)>
+                                    {{ $texto }}
+                                </label>
+                            @endforeach
+                        </div>
+                    </fieldset>
                     <div class="flex justify-end">
                         <x-boton type="submit" accion="guardar" ancho="movil" class="tp-primary-action" />
                     </div>
@@ -80,6 +93,8 @@
                                     :href="route('panel.grupos.alumnos', $grupo['id'])"
                                     class="tp-secondary-action"
                                 >Ver alumnos</x-boton>
+                                <x-boton variante="secundario" :href="route('panel.grupos.evaluaciones', $grupo['id'])"
+                                    class="tp-secondary-action">Evaluación</x-boton>
                                 <x-boton
                                     variante="secundario"
                                     accion="descargar_qr"
