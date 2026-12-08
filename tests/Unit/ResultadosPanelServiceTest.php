@@ -18,18 +18,21 @@ namespace Tests\Unit;
 use App\Services\ConsultasPanelService;
 use App\Services\RelacionColumnasService;
 use App\Services\ResultadosPanelService;
-use Tests\Support\PanelApiFalso;
+use PHPUnit\Framework\MockObject\Stub;
 use Tests\TestCase;
 
 class ResultadosPanelServiceTest extends TestCase
 {
     private ResultadosPanelService $servicio;
 
+    private ConsultasPanelService&Stub $consultas;
+
     protected function setUp(): void
     {
         parent::setUp();
 
-        $this->servicio = new ResultadosPanelService(new ConsultasPanelService(new PanelApiFalso), new RelacionColumnasService);
+        $this->consultas = $this->createStub(ConsultasPanelService::class);
+        $this->servicio = new ResultadosPanelService($this->consultas, new RelacionColumnasService);
     }
 
     public function test_el_estado_de_la_nota_depende_del_estado_del_intento_y_de_las_preguntas_calificadas(): void
@@ -48,18 +51,44 @@ class ResultadosPanelServiceTest extends TestCase
                 ['intento_id' => 2, 'nombre' => 'Beto', 'estado' => 'finalizado', 'calificadas' => 1, 'total_preguntas' => 2, 'calificacion' => null, 'escala' => '0-10', 'completo' => false],
             ]),
             collect([
-                ['id' => 1, 'fecha_entrega' => '2026-11-06 10:30:00+00'],
+                ['id' => 1, 'fecha_entrega' => '2026-11-06 04:30:00+00'],
                 ['id' => 2, 'fecha_entrega' => null],
             ]),
         );
 
         $this->assertSame('8.5', $filas[0]['nota']);
-        $this->assertSame('06/11/2026 10:30', $filas[0]['entrega']);
+        $this->assertSame('05/11/2026 22:30', $filas[0]['entrega']);
         $this->assertSame('calificada', $filas[0]['estado_de_nota']);
         $this->assertNull($filas[1]['nota']);
         $this->assertNull($filas[1]['entrega']);
         $this->assertSame('pendiente', $filas[1]['estado_de_nota']);
         $this->assertSame(['intentos' => 2, 'calificados' => 1, 'pendientes' => 1], $this->servicio->resumen($filas));
+    }
+
+    public function test_el_intento_y_sus_incidencias_cruzan_medianoche_en_la_zona_docente_configurada(): void
+    {
+        config(['app.timezone_docente' => 'America/Bogota']);
+        $this->consultas->method('respuestasDelIntento')->willReturn(['intento' => ['examen_id' => 2], 'respuestas' => collect()]);
+        $this->consultas->method('resultadosDelExamen')->willReturn(['examen' => [], 'resultados' => collect([[
+            'intento_id' => 1, 'nombre' => 'Alumno QA', 'estado' => 'finalizado', 'calificadas' => 0, 'total_preguntas' => 1,
+        ]])]);
+        $this->consultas->method('intentosDelExamen')->willReturn(collect([[
+            'id' => 1, 'fecha_inicio' => '2026-12-07T04:55:00Z', 'fecha_entrega' => '2026-12-07T05:05:00Z',
+        ]]));
+        $this->consultas->method('incidenciasDelIntento')->willReturn(collect([[
+            'tipo_alerta' => 'conexion', 'nivel_severidad' => 'baja', 'fecha_hora' => '2026-12-07 00:58:00-04:00',
+        ]]));
+
+        $detalle = $this->servicio->intento(2, 1);
+
+        $this->assertSame('06/12/2026 23:55', $detalle['inicio']);
+        $this->assertSame('06/12/2026 23:58', $detalle['incidencias']->sole()['fecha']);
+        $this->assertSame('07/12/2026 00:05', $detalle['entrega']);
+    }
+
+    public function test_una_fecha_sin_desfase_conserva_su_hora_y_formato(): void
+    {
+        $this->assertSame('07/12/2026 08:09', $this->servicio->fecha('2026-12-07 08:09:45'));
     }
 
     public function test_el_detalle_calcula_el_aporte_en_la_escala_del_examen_y_el_origen_de_cada_calificacion(): void

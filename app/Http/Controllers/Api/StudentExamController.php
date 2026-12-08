@@ -201,25 +201,25 @@ class StudentExamController extends Controller
     {
         $input = $request->validate(['token_sesion' => ['required', 'uuid']]);
         try {
-            $row = DB::selectOne('SELECT public.fn_resultado_alumno(CAST(? AS uuid)) AS data', [$input['token_sesion']]);
-        } catch (QueryException $e) {
-            return $this->sqlError($e);
-        }
-
-        $resumen = json_decode($row->data, true);
-        try {
-            $revision = DB::selectOne('SELECT public.fn_revision_portal_alumno(CAST(? AS uuid)) AS data', [$input['token_sesion']]);
-            $detalle = json_decode($revision->data, true);
+            // El desglose ya incluye el resumen calculado en la misma lectura de PostgreSQL.
+            $row = DB::selectOne('SELECT public.fn_revision_portal_alumno(CAST(? AS uuid)) AS data', [$input['token_sesion']]);
         } catch (QueryException $e) {
             if (($e->errorInfo[0] ?? '') !== '42883') {
                 return $this->sqlError($e);
             }
-            $detalle = [];
+            try {
+                $row = DB::selectOne('SELECT public.fn_resultado_alumno(CAST(? AS uuid)) AS data', [$input['token_sesion']]);
+            } catch (QueryException $fallbackError) {
+                return $this->sqlError($fallbackError);
+            }
         }
 
-        return response()->json(['data' => array_replace(
-            ['detalle_disponible' => false], $detalle, $resumen,
-        )]);
+        $resultado = json_decode($row->data, true);
+        if (! isset($resultado['calificacion'])) {
+            return response()->json(['message' => 'Solicitud no autorizada o examen no disponible.', 'code' => 'EXAM_UNAVAILABLE'], 403);
+        }
+
+        return response()->json(['data' => $resultado + ['detalle_disponible' => false]]);
     }
 
     public function incident(Request $request): JsonResponse

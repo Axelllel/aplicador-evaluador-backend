@@ -35,7 +35,14 @@ class RespaldoBaseDatosTest extends TestCase
         $admin->exec('CREATE DATABASE bbb_backup_testing');
         $admin->exec('CREATE DATABASE bbb_restore_testing');
         $source = new PDO('pgsql:host=127.0.0.1;port='.(int) $port.';dbname=bbb_backup_testing', 'postgres');
-        $source->exec("CREATE SCHEMA auth; CREATE TABLE auth.users(id uuid PRIMARY KEY); DO $$ BEGIN IF NOT EXISTS(SELECT 1 FROM pg_roles WHERE rolname='anon') THEN CREATE ROLE anon; END IF; IF NOT EXISTS(SELECT 1 FROM pg_roles WHERE rolname='authenticated') THEN CREATE ROLE authenticated; END IF; END $$");
+        $source->exec('CREATE SCHEMA auth; CREATE TABLE auth.users(id uuid PRIMARY KEY, email text, deleted_at timestamptz)');
+        $exists = $source->prepare('SELECT 1 FROM pg_roles WHERE rolname = ?');
+        foreach (['anon', 'authenticated', 'service_role'] as $role) {
+            $exists->execute([$role]);
+            if (! $exists->fetchColumn()) {
+                $source->exec('CREATE ROLE '.$role);
+            }
+        }
         foreach (glob(base_path('supabase/migrations/*.sql')) as $file) {
             $sql = str_replace('CREATE EXTENSION IF NOT EXISTS pgcrypto;', '', file_get_contents($file));
             if (str_contains($file, 'seguridad_roles') && $source->query("SELECT 1 FROM pg_roles WHERE rolname='laravel_app'")->fetchColumn()) {

@@ -3,6 +3,7 @@
 use App\Services\AdministracionVistaService;
 use App\Services\PaginadorPanel;
 use App\Services\ResultadosPanelService;
+use App\Support\BusquedaBancoPreguntas;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Http\Request;
@@ -13,6 +14,10 @@ use Illuminate\Support\ViewErrorBag;
 require getcwd().'/vendor/autoload.php';
 $app = require getcwd().'/bootstrap/app.php';
 $app->make(Kernel::class)->bootstrap();
+set_exception_handler(static function (Throwable $error): never {
+    fwrite(STDERR, $error->getMessage().PHP_EOL);
+    exit(1);
+});
 URL::forceRootUrl('http://127.0.0.1:8899');
 $student = ['alumno_id' => 14, 'grupo_id' => 1, 'nombre' => 'Alumno de prueba', 'materia' => 'Curso de historia'];
 $attempt = ['intento_id' => 1, 'examen_id' => 1, 'fecha_inicio' => date('c')];
@@ -23,6 +28,7 @@ foreach (['student.exam' => 'qa-exam', 'auth.login' => 'qa-login', 'auth.perfile
 }
 
 file_put_contents('public/qa-payment.html', view('suscripcion.pago', [
+    'planVigente' => false,
     'grupos' => 3, 'alumnos' => 25, 'preguntas' => 150, 'precioCentavos' => 18100,
     'operacionId' => '11111111-1111-4111-8111-111111111111', 'errors' => $errors,
 ])->render());
@@ -110,6 +116,24 @@ foreach (['ai' => [1 => 'Historia'], 'no-group' => []] as $suffix => $gruposActi
         'gruposActivos' => $gruposActivos, 'examenes' => app(PaginadorPanel::class)->paginar(collect(), 1),
     ])->render());
 }
+// Composición manual y saneamiento de un borrador anterior al límite acumulado.
+foreach (['draft' => [6666, 3333], 'full' => [6667, 3333], 'legacy' => [8000, 8000, 8000]] as $caso => $pesos) {
+    $preguntas = [];
+    foreach ($pesos as $indice => $peso) {
+        $preguntas[] = ['pregunta_id' => $indice + 1, 'examen_pregunta_id' => $indice + 1,
+            'enunciado' => 'Pregunta '.($indice + 1), 'tiempo_segundos' => 60,
+            'ponderacion' => \App\Support\PonderacionExamen::porcentaje($peso)];
+    }
+    file_put_contents("public/qa-exam-composition-$caso.html", view('examenes.apartados', [
+        'examen' => ['id' => 1, 'nombre' => 'Historia', 'grupo' => 'Curso', 'estado' => 'borrador'],
+        'detalle' => ['fecha_apertura' => '2027-01-01', 'fecha_cierre' => '2027-01-02'],
+        'esBorrador' => true, 'totalCentesimas' => array_sum($pesos),
+        'apartados' => collect([['tipo' => 'abierta', 'preguntas' => $preguntas]]),
+        'preguntasDisponibles' => $caso === 'legacy' ? [] : [9 => 'Otra pregunta'],
+        'tiposDePreguntas' => [9 => 'abierta'], 'enunciadosDePreguntas' => [9 => 'Otra pregunta'],
+    ])->render());
+}
+
 file_put_contents('public/qa-ai-progress.html', view('examenes.generacion', [
     'examen' => 9, 'progreso' => ['nombre' => 'Historia universal', 'creadas' => 0, 'total' => 3, 'estado' => 'fallido'],
 ])->render());
@@ -125,6 +149,7 @@ $bankQuestions = collect(array_map(fn (int $n): array => [
 ], range(1, 18)));
 $bankData = ['busqueda' => '', 'tipoFiltrado' => null, 'valores' => [], 'iaOperacion' => 'busqueda-prueba', 'iaBorradores' => []];
 file_put_contents('public/qa-bank.html', view('preguntas.index', $bankData + [
+    'temasSugeridos' => BusquedaBancoPreguntas::sugerencias($bankQuestions),
     'preguntas' => app(PaginadorPanel::class)->paginar($bankQuestions, 1),
 ])->render());
 foreach (['first' => [$bankQuestions, 1], 'second' => [$bankQuestions, 2], 'empty' => [collect(), 1]] as $name => [$rows, $page]) {

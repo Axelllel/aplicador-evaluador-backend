@@ -28,6 +28,7 @@
 <div class="space-y-1">
     <label for="{{ $idDelCampo }}" class="block text-sm text-texto-suave">{{ $etiqueta }}</label>
 
+    @if ($tipo === 'password') <div class="bbb-password"> @endif
     <input
         id="{{ $idDelCampo }}"
         name="{{ $nombre }}"
@@ -41,6 +42,11 @@
             'border-error' => $tieneError,
         ]) }}
     >
+
+    @if ($tipo === 'password')
+        <x-ver-contrasena :campo="$idDelCampo" />
+        </div>
+    @endif
 
     @if ($ayuda !== null)
         <p id="{{ $idDeLaAyuda }}" class="text-xs text-texto-suave">{{ $ayuda }}</p>

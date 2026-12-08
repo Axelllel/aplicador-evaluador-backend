@@ -13,7 +13,7 @@ trait ModificaExamenBorrador
     private function examenPropio(int $examenId, string $docenteId): ?object
     {
         return DB::table('examen as e')
-            ->join('grupo as g', 'g.id', '=', 'e.grupo_id')
+            ->join('grupo_con_vigencia as g', 'g.id', '=', 'e.grupo_id')
             ->where('e.id', $examenId)
             ->where('g.docente_id', $docenteId)
             ->first(['e.id', 'e.publicado', 'g.activo']);

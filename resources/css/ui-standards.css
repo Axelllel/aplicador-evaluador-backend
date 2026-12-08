@@ -39,3 +39,10 @@ body :is(.tp-main,.sh-main) svg:not([data-qr-grupo] svg):not(.sh-exam-watermark)
 @media (prefers-reduced-motion: reduce) {
   *,*::before,*::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }
+
+.bbb-password { position: relative; }
+.bbb-password input { padding-inline-end: 3.25rem !important; }
+.bbb-password input::-ms-reveal { display: none; }
+.bbb-password .bbb-eye { position: absolute; inset-inline-end: 2px; top: 50%; transform: translateY(-50%); display: grid; place-items: center; background: transparent; color: inherit; border: 0; cursor: pointer; }
+.bbb-password .bbb-eye[hidden], .bbb-eye:not(.bbb-eye-visible) .bbb-eye-slash { display: none; }
+.bbb-eye:focus-visible { outline: 2px solid currentColor; }

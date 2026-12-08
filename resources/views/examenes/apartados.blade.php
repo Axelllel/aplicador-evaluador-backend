@@ -14,8 +14,13 @@
     $apertura = \Carbon\CarbonImmutable::parse($detalle['fecha_apertura'])->setTimezone(\App\Support\ReglasExamen::zonaDelDocente())->format($formato);
     $cierre = \Carbon\CarbonImmutable::parse($detalle['fecha_cierre'])->setTimezone(\App\Support\ReglasExamen::zonaDelDocente())->format($formato);
     $tonosDeEstado = ['borrador' => 'neutro', 'publicado' => 'exito', 'cerrado' => 'primario'];
-    $ponderacionCompleta = abs($ponderacionTotal - 100) < 0.005;
-    $textoComposicion = __('examenes.composicion');
+    $ponderacionTotal = \App\Support\PonderacionExamen::porcentaje($totalCentesimas);
+    $saldoCentesimas = \App\Support\PonderacionExamen::TOTAL_CENTESIMAS - $totalCentesimas;
+    $ponderacionCompleta = $saldoCentesimas === 0;
+    $mensajeSaldo = $ponderacionCompleta ? __('examenes.composicion.completa') : __(
+        $saldoCentesimas > 0 ? 'examenes.composicion.falta' : 'examenes.composicion.exceso',
+        ['valor' => \App\Support\PonderacionExamen::porcentaje(abs($saldoCentesimas))],
+    );
     $cantidadTotal = $apartados->sum(fn (array $apartado): int => count($apartado['preguntas'] ?? []));
 @endphp
 <x-layouts.panel
@@ -38,11 +43,12 @@
         <x-alerta tipo="info" :autoocultar="false">{{ __('examenes.apartados.publicado_aviso') }}</x-alerta>
     @endunless
 
-    @error('nueva_ponderacion')
-        <x-alerta tipo="error">{{ $message }}</x-alerta>
-    @enderror
+    @if ($errors->has('nueva_ponderacion') && ! old('examen_pregunta_id'))
+        <x-alerta tipo="error">{{ $errors->first('nueva_ponderacion') }}</x-alerta>
+    @endif
 
     @if ($esBorrador)
+        <script type="application/json" data-composition-text>@json(__('examenes.composicion'))</script>
         <div class="tp-composition-workbench">
         <section aria-labelledby="titulo-asignar-pregunta" class="space-y-4">
             <div class="tp-section-heading"><div><p class="tp-section-label">{{ __('examenes.composicion.etiqueta') }}</p><h2 id="titulo-asignar-pregunta">{{ __('examenes.apartados.asignar.encabezado') }}</h2><p>{{ __('examenes.composicion.ayuda') }}</p></div></div>
@@ -50,7 +56,7 @@
                 @if ($preguntasDisponibles === [])
                     <div class="space-y-3"><p>{{ __('examenes.apartados.asignar.sin_preguntas') }}</p><x-boton variante="secundario" icono="question-mark-circle" :href="route('panel.banco-de-preguntas')">{{ __('panel.menu.banco_preguntas') }}</x-boton></div>
                 @else
-                    <form method="POST" action="{{ route('panel.examenes.preguntas.store', ['examen' => $examen['id']]) }}" class="tp-section-form space-y-5" data-exam-composer data-current-weight="{{ $ponderacionTotal }}">
+                    <form method="POST" action="{{ route('panel.examenes.preguntas.store', ['examen' => $examen['id']]) }}" class="tp-section-form space-y-5" data-exam-composer data-assigned-cents="{{ $totalCentesimas }}">
                         @csrf
                         <div class="grid gap-5 md:grid-cols-2">
                             <div><label for="filtro-tipo-pregunta">{{ __('examenes.composicion.filtro') }}</label><select id="filtro-tipo-pregunta" class="w-full px-3 py-2" data-composition-filter><option value="">{{ __('preguntas.filtro.todos') }}</option>@foreach($tipos as $tipo => $nombre)<option value="{{ $tipo }}">{{ $nombre }}</option>@endforeach</select></div>
@@ -67,11 +73,15 @@
                         <p class="tp-composition-preview" data-composition-preview hidden></p>
                         <div class="grid gap-5 md:grid-cols-2">
                             <x-campo-texto nombre="tiempo_segundos" tipo="number" :etiqueta="__('examenes.apartados.asignar.tiempo')" min="1" max="7200" step="1" inputmode="numeric" required />
-                            <x-campo-texto nombre="ponderacion" tipo="number" :etiqueta="__('examenes.apartados.asignar.ponderacion')" min="0.01" max="100" step="0.01" inputmode="decimal" required />
+                            <x-campo-texto nombre="ponderacion" tipo="number" :etiqueta="__('examenes.apartados.asignar.ponderacion')" min="0.01" :max="\App\Support\PonderacionExamen::porcentaje(max(0, $saldoCentesimas))" step="0.01" inputmode="decimal" :aria-describedby="$errors->has('ponderacion') ? null : 'saldo-al-agregar'" data-composition-weight required />
                         </div>
-                        <p class="tp-composition-balance" data-composition-total aria-live="polite" aria-atomic="true"></p>
-                        <div class="tp-form-actions"><p><x-icon name="information-circle" />{{ __('examenes.composicion.nota') }}</p><x-boton type="submit" icono="plus" ancho="movil">{{ __('examenes.composicion.agregar') }}</x-boton></div>
-                        <script type="application/json" data-composition-text>@json($textoComposicion)</script>
+                        <p id="saldo-al-agregar" class="tp-composition-balance" data-composition-total aria-live="polite" aria-atomic="true">{{ $saldoCentesimas <= 0 ? __('examenes.composicion.sin_saldo') : __('examenes.composicion.disponible', ['valor' => \App\Support\PonderacionExamen::porcentaje($saldoCentesimas)]) }}</p>
+                        <div class="tp-form-actions">
+                            <p data-composition-note @if ($saldoCentesimas <= 0 || $errors->has('ponderacion')) hidden @endif>
+                                <x-icon name="information-circle" />{{ __('examenes.composicion.nota') }}
+                            </p>
+                            <x-boton type="submit" icono="plus" ancho="movil" :disabled="$saldoCentesimas <= 0">{{ __('examenes.composicion.agregar') }}</x-boton>
+                        </div>
                     </form>
                 @endif
             </x-tarjeta>
@@ -97,7 +107,10 @@
             </div>
 
             <p class="text-sm text-texto-suave">{{ __('examenes.apartados.ponderacion_ayuda') }}</p>
-            <p class="tp-composition-balance">{{ $ponderacionCompleta ? __('examenes.composicion.completa') : ($ponderacionTotal > 100 ? __('examenes.composicion.exceso', ['valor' => number_format($ponderacionTotal - 100, 2)]) : __('examenes.composicion.falta', ['valor' => number_format(100 - $ponderacionTotal, 2)])) }}</p>
+            <p class="tp-composition-balance">{{ $mensajeSaldo }}</p>
+            @if ($saldoCentesimas < 0)
+                <p>{{ __('examenes.composicion.sanear') }}</p>
+            @endif
         </x-tarjeta>
     </section>
 
@@ -123,7 +136,7 @@
             </div>
 
             <p class="text-sm text-texto-suave">{{ __('examenes.apartados.ponderacion_ayuda') }}</p>
-            <p class="tp-composition-balance">{{ $ponderacionCompleta ? __('examenes.composicion.completa') : ($ponderacionTotal > 100 ? __('examenes.composicion.exceso', ['valor' => number_format($ponderacionTotal - 100, 2)]) : __('examenes.composicion.falta', ['valor' => number_format(100 - $ponderacionTotal, 2)])) }}</p>
+            <p class="tp-composition-balance">{{ $mensajeSaldo }}</p>
         </x-tarjeta>
     </section>
 
@@ -152,19 +165,33 @@
                                 <x-tabla.celda>{{ __('examenes.apartados.tiempo', ['segundos' => $pregunta['tiempo_segundos']]) }}</x-tabla.celda>
                                 <x-tabla.celda>
                                     @if ($esBorrador)
-                                        <form method="POST" action="{{ route('panel.examenes.preguntas.ponderacion', ['examen' => $examen['id'], 'examenPregunta' => $pregunta['examen_pregunta_id']]) }}"
-                                              class="flex flex-wrap items-center gap-2">
+                                        @php
+                                            $idAsignacion = $pregunta['examen_pregunta_id'];
+                                            $original = \App\Support\PonderacionExamen::centesimas($pregunta['ponderacion']);
+                                            $otrasCentesimas = $totalCentesimas - $original;
+                                            $maximo = \App\Support\PonderacionExamen::maximoAsignable($otrasCentesimas, $original);
+                                            $errorDeEdicion = $errors->has('nueva_ponderacion') && in_array(old('examen_pregunta_id'), [(int) $idAsignacion, (string) $idAsignacion], true);
+                                        @endphp
+                                        <form method="POST" action="{{ route('panel.examenes.preguntas.ponderacion', ['examen' => $examen['id'], 'examenPregunta' => $idAsignacion]) }}"
+                                              class="flex flex-wrap items-center gap-2" data-assigned-cents="{{ $otrasCentesimas }}" data-original-cents="{{ $original }}">
                                             @csrf
                                             @method('PATCH')
-                                            <label for="ponderacion-{{ $pregunta['examen_pregunta_id'] }}" class="sr-only">
+                                            <input type="hidden" name="examen_pregunta_id" value="{{ $idAsignacion }}">
+                                            <label for="ponderacion-{{ $idAsignacion }}" class="sr-only">
                                                 {{ __('examenes.apartados.editar_ponderacion', ['pregunta' => \Illuminate\Support\Str::limit($pregunta['enunciado'], 80)]) }}
                                             </label>
-                                            <input id="ponderacion-{{ $pregunta['examen_pregunta_id'] }}" name="nueva_ponderacion" type="number"
-                                                   min="0.01" max="100" step="0.01" required value="{{ $pregunta['ponderacion'] }}"
+                                            <input id="ponderacion-{{ $idAsignacion }}" name="nueva_ponderacion" type="number"
+                                                   min="0.01" max="{{ \App\Support\PonderacionExamen::porcentaje($maximo) }}" step="0.01" inputmode="decimal" required data-composition-weight
+                                                   value="{{ $errorDeEdicion && is_scalar(old('nueva_ponderacion')) ? old('nueva_ponderacion') : $pregunta['ponderacion'] }}"
+                                                   aria-describedby="saldo-{{ $idAsignacion }}{{ $errorDeEdicion ? ' error-ponderacion-'.$idAsignacion : '' }}" @if($errorDeEdicion) aria-invalid="true" @endif
                                                    class="h-11 w-24 rounded-lg border border-borde bg-white px-3 text-primario">
                                             <x-boton type="submit" variante="secundario">
                                                 {{ __('examenes.apartados.guardar_ponderacion') }}
                                             </x-boton>
+                                            <p id="saldo-{{ $idAsignacion }}" class="basis-full text-sm empty:hidden" data-composition-total aria-live="polite" aria-atomic="true"></p>
+                                            @if ($errorDeEdicion)
+                                                <p id="error-ponderacion-{{ $idAsignacion }}" class="tp-field-error">{{ $errors->first('nueva_ponderacion') }}</p>
+                                            @endif
                                         </form>
                                     @else
                                         {{ rtrim(rtrim(number_format((float) $pregunta['ponderacion'], 2, '.', ''), '0'), '.') }} %

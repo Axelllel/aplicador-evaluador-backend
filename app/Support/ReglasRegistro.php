@@ -26,17 +26,17 @@ final class ReglasRegistro
      */
     public static function nombre(): array
     {
-        return ['required', 'string', 'min:2', 'max:150', 'regex:/^\p{L}+( \p{L}+)*$/u'];
+        return ['required', 'string', 'min:2', 'max:150', 'regex:/\A(?:\p{L}\p{M}*)+(?: (?:\p{L}\p{M}*)+)*\z/u'];
     }
 
     /**
-     * Teléfono opcional: solo dígitos, de 10 a 15.
+     * Teléfono nacional opcional: diez dígitos ASCII, incluida la lada.
      *
      * @return array<int, string>
      */
     public static function telefono(): array
     {
-        return ['nullable', 'string', 'regex:/^[0-9]{10,15}$/'];
+        return ['nullable', 'string', 'regex:/\A[0-9]{10}\z/'];
     }
 
     /**

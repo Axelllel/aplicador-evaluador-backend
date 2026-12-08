@@ -53,6 +53,9 @@ Route::post('/registro', [RegistroController::class, 'store'])->name('registro.s
 
 // Recuperación separada del login; nunca inicia una sesión del portal.
 Route::middleware(NoStoreResponse::class)->group(function (): void {
+    Route::view('/registro/confirmar', 'auth.confirmar-correo')->name('registro.confirmar');
+    Route::post('/registro/confirmar', [RegistroController::class, 'confirmar'])->name('registro.verificar');
+    Route::post('/registro/reenviar', [RegistroController::class, 'reenviar'])->name('registro.reenviar');
     Route::get('/recuperar-contrasena', [RecuperacionContrasenaController::class, 'create'])->name('password.request');
     Route::post('/recuperar-contrasena', [RecuperacionContrasenaController::class, 'enviar'])->middleware('throttle:5,1')->name('password.email');
     Route::view('/recuperar-contrasena/enviado', 'auth.recuperar-contrasena', ['modo' => 'enviado'])->name('password.sent');
@@ -74,6 +77,8 @@ Route::middleware('panel.sesion')->group(function (): void {
         ->whereNumber('grupo')->name('panel.grupos.evaluaciones.store');
     Route::patch('/grupos/{grupo}/evaluaciones/{evaluacion}/alumnos/{alumno}', [EvaluacionGrupoController::class, 'grades'])
         ->whereNumber(['grupo', 'evaluacion', 'alumno'])->name('panel.grupos.evaluaciones.notas');
+    Route::get('/grupos/{grupo}/vigencia', [GrupoController::class, 'editarVigencia'])->whereNumber('grupo')->name('panel.grupos.vigencia');
+    Route::patch('/grupos/{grupo}/vigencia', [GrupoController::class, 'guardarVigencia'])->whereNumber('grupo')->name('panel.grupos.vigencia.guardar');
     Route::get('/grupos/{grupo}/alumnos', [GrupoController::class, 'students'])
         ->whereNumber('grupo')->name('panel.grupos.alumnos');
     Route::get('/grupos/{grupo}/eliminar', [GrupoController::class, 'confirmarEliminacion'])->whereNumber('grupo')->name('panel.grupos.confirmar-eliminacion');

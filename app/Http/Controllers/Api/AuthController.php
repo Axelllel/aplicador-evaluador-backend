@@ -48,6 +48,13 @@ class AuthController extends Controller
         }
 
         if (! $response->successful()) {
+            if ($response->json('error_code') === 'email_not_confirmed') {
+                return response()->json(['message' => __('registro.confirmacion.titulo'), 'code' => 'EMAIL_NOT_CONFIRMED'], 403);
+            }
+            if ($response->serverError()) {
+                return response()->json(['message' => __('mensajes.error.servicio')], 503);
+            }
+
             return response()->json([
                 'message' => 'Credenciales inválidas o cuenta no habilitada.',
             ], $response->status() === 429 ? 429 : 401);

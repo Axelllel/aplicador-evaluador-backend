@@ -21,7 +21,7 @@ class GestionGruposService
 {
     public function resumen(int $grupo): array
     {
-        $row = DB::table('grupo')->where('id', $grupo)->where('docente_id', Auth::id())
+        $row = DB::table('grupo_con_vigencia')->where('id', $grupo)->where('docente_id', Auth::id())
             ->first(['id', 'materia', 'folio_codigo', 'activo']);
         abort_if($row === null, 404, 'Grupo no disponible.');
         $examenes = DB::table('examen')->where('grupo_id', $grupo)->count();

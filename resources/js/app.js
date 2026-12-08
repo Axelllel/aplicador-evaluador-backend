@@ -25,3 +25,4 @@ import './ai-exam';
 import './question-search';
 
 import './group-evaluation';
+import './registro-docente';

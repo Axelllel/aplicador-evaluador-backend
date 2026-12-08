@@ -41,6 +41,10 @@ return [
 
     'cotizacion' => [
         'encabezado' => 'Configura tu plan',
+        'reduccion_desde' => 'Podrás reducir tu plan a partir del :fecha, siempre que los nuevos cupos cubran tu uso.',
+        'reduccion_bloqueada' => 'Tu plan sigue vigente. Para reducir cualquiera de sus cupos, espera a que termine la suscripción.',
+        'sin_combinacion' => 'Tu plan vigente tiene cupos superiores a los disponibles en este configurador.',
+        'nuevo_periodo' => 'Al confirmar, el simulador activa los cupos elegidos e inicia un nuevo mes desde la compra.',
         'grupos' => 'Grupos activos',
         'alumnos' => 'Alumnos por grupo',
         'preguntas' => 'Preguntas en el banco',

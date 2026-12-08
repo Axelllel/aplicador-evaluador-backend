@@ -21,6 +21,7 @@ use App\Services\ConsultasPanelService;
 use App\Services\PaginadorPanel;
 use App\Services\PanelApiService;
 use App\Services\SesionPanelService;
+use App\Support\BusquedaBancoPreguntas;
 use App\Support\ReglasPregunta;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -51,19 +52,17 @@ class PreguntaController extends Controller
 
         $busqueda = $solicitud->query('q');
         $busqueda = is_string($busqueda) ? mb_substr(trim($busqueda), 0, 150) : '';
-        $preguntas = $this->consultas->preguntas($tipo);
-        if ($busqueda !== '') {
-            $terminos = preg_split('/\s+/u', Str::lower(Str::ascii($busqueda)), -1, PREG_SPLIT_NO_EMPTY);
-            $preguntas = $preguntas->filter(fn (array $pregunta): bool => Str::containsAll(
-                Str::lower(Str::ascii($pregunta['enunciado'].' '.($pregunta['lenguaje'] ?? ''))),
-                $terminos,
-            ))->values();
-        }
-
-        $preguntas = $this->paginador->paginar($preguntas, $solicitud->integer('page', 1));
+        $parcial = $solicitud->expectsJson();
+        // La vista completa ofrece sugerencias de todos los tipos, incluso si se abre con un filtro.
+        $banco = $this->consultas->preguntas($parcial ? $tipo : null);
+        $preguntas = ! $parcial && $tipo !== null ? $banco->where('tipo', $tipo) : $banco;
+        $preguntas = $this->paginador->paginar(
+            BusquedaBancoPreguntas::filtrar($preguntas, $busqueda),
+            $solicitud->integer('page', 1),
+        );
         $datos = ['preguntas' => $preguntas, 'tipoFiltrado' => $tipo, 'busqueda' => $busqueda];
 
-        if ($solicitud->expectsJson()) {
+        if ($parcial) {
             return response()->json([
                 'html' => view('preguntas._resultados', $datos)->render(),
                 'total' => $preguntas->total(),
@@ -71,10 +70,8 @@ class PreguntaController extends Controller
             ])->header('Cache-Control', 'private, no-store');
         }
 
-        return view('preguntas.index', [
-            'preguntas' => $preguntas,
-            'tipoFiltrado' => $tipo,
-            'busqueda' => $busqueda,
+        return view('preguntas.index', $datos + [
+            'temasSugeridos' => BusquedaBancoPreguntas::sugerencias($banco),
             'valores' => $solicitud->session()->getOldInput(),
             'iaOperacion' => (string) Str::uuid(),
             'iaBorradores' => $this->borradoresIa($solicitud),

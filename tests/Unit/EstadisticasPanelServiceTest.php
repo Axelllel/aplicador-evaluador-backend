@@ -37,6 +37,18 @@ class EstadisticasPanelServiceTest extends TestCase
         $this->assertSame(0.0, $this->servicio->aPorcentaje(0.0, '0-10'));
     }
 
+    public function test_el_promedio_del_examen_se_redondea_una_vez_en_su_escala(): void
+    {
+        $examen = $this->datosDelExamenDeDiez();
+        $examen['resultados'] = collect([...array_fill(0, 6, 8.49), ...array_fill(0, 5, 8.50)])
+            ->map(fn (float $nota): array => ['estado' => 'finalizado', 'completo' => true, 'calificacion' => $nota]);
+
+        $resumen = $this->servicio->porExamen(collect([$examen]))->first();
+
+        $this->assertSame(8.49, $resumen['promedio']);
+        $this->assertSame(84.95, $resumen['promedio_porcentaje']);
+    }
+
     public function test_el_resumen_calcula_promedio_minimo_maximo_y_aprobacion(): void
     {
         $resumen = $this->servicio->resumen(collect([90.0, 50.0, 60.0]));

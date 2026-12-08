@@ -14,6 +14,7 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Services\DatabaseUserContext;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Mockery;
 use RuntimeException;
@@ -36,6 +37,8 @@ class RegistrationFeedbackTest extends TestCase
         $this->withoutVite();
         config(['services.supabase.url' => 'https://auth.example.test', 'services.supabase.key' => 'public-test-key']);
         Http::preventStrayRequests();
+        DB::shouldReceive('transaction')->andReturnUsing(fn ($operacion) => $operacion())->byDefault();
+        DB::shouldReceive('scalar')->with('SELECT public.fn_correo_registrado_para_alta(?)', \Mockery::type('array'))->andReturn(false)->byDefault();
     }
 
     public function test_unconfirmed_account_reports_the_requested_email_instead_of_ready_to_login(): void
@@ -87,9 +90,9 @@ class RegistrationFeedbackTest extends TestCase
     {
         $this->prepararPanel();
         $this->api->responder('POST', '/auth/register', ['data' => ['registration_status' => 'confirmation_required', 'confirmation_email_requested' => true]], 202);
-        $this->post('/registro', self::INPUT)->assertRedirect(route('login'))->assertSessionHas('registro_estado.correo_solicitado', true)
+        $this->post('/registro', self::INPUT)->assertRedirect(route('registro.confirmar'))->assertSessionHas('registro_estado.correo_solicitado', true)
             ->assertSessionHasInput('email', 'docente@example.test')->assertSessionMissing('_old_input.password');
-        $this->get('/login')->assertOk()->assertSee('Confirma tu correo electrónico')->assertSee('Se solicitó el correo de confirmación.')
+        $this->get('/registro/confirmar')->assertOk()->assertSee('Confirma tu correo electrónico')->assertSee('Se solicitó el correo de confirmación.')
             ->assertSee('carpeta de spam')->assertSee('data-focus-notice', false)->assertDontSee('data-autoocultar="5000"', false);
     }
 
@@ -99,6 +102,58 @@ class RegistrationFeedbackTest extends TestCase
         $this->api->responder('POST', '/auth/register', [], 503);
         $this->post('/registro', self::INPUT)->assertRedirect(route('registro'))->assertSessionHas('error')->assertSessionMissing('registro_estado')
             ->assertSessionHasInput('email', 'docente@example.test')->assertSessionMissing('_old_input.password');
+    }
+
+    public function test_existing_address_is_rejected_before_signup(): void
+    {
+        DB::shouldReceive('scalar')->once()->with('SELECT public.fn_correo_registrado_para_alta(?)', [self::INPUT['email']])->andReturn(true);
+        $this->postJson('/api/v1/auth/register', self::INPUT)->assertUnprocessable()
+            ->assertJsonValidationErrors('email')->assertJsonPath('code', 'EMAIL_ALREADY_REGISTERED');
+        Http::assertNothingSent();
+    }
+
+    public function test_web_duplicate_offers_login_and_confirmation_without_remembering_password(): void
+    {
+        $this->prepararPanel();
+        $this->api->responder('POST', '/auth/register', ['code' => 'EMAIL_ALREADY_REGISTERED'], 422);
+        $this->post('/registro', self::INPUT)->assertRedirect(route('registro'))
+            ->assertSessionHasErrors(['email' => __('registro.validacion.correo_registrado')])->assertSessionHas('registro_duplicado', true)
+            ->assertSessionMissing('_old_input.password');
+        $this->get('/registro')->assertOk()->assertSee(route('registro.confirmar'))->assertSee(route('login'));
+    }
+
+    public function test_confirmation_preserves_leading_zero_and_does_not_start_a_session(): void
+    {
+        Http::fake(['*/verify' => Http::response(['access_token' => 'example-session', 'refresh_token' => 'example-refresh'])]);
+        $this->postJson('/api/v1/auth/confirm', ['email' => self::INPUT['email'], 'codigo' => '012345'])
+            ->assertOk()->assertJsonMissingPath('access_token')->assertJsonMissingPath('refresh_token');
+        Http::assertSent(fn ($request) => $request['token'] === '012345' && $request['type'] === 'signup' && $request['email'] === self::INPUT['email']);
+    }
+
+    public function test_invalid_code_stays_out_of_the_session(): void
+    {
+        $this->prepararPanel();
+        $this->api->responder('POST', '/auth/confirm', [], 422);
+        $this->post('/registro/confirmar', ['email' => self::INPUT['email'], 'codigo' => '012345'])
+            ->assertRedirect(route('registro.confirmar'))->assertSessionHasErrors('codigo')
+            ->assertSessionHasInput('email', self::INPUT['email'])->assertSessionMissing('_old_input.codigo');
+    }
+
+    public function test_resend_is_neutral_for_an_unavailable_address(): void
+    {
+        Http::fake(['*/resend' => Http::response(['error_code' => 'user_not_found'], 400)]);
+        $this->postJson('/api/v1/auth/resend', ['email' => self::INPUT['email']])
+            ->assertOk()->assertJsonPath('message', __('registro.confirmacion.reenvio'));
+        Http::assertSent(fn ($request) => $request['type'] === 'signup' && $request['email'] === self::INPUT['email']);
+    }
+
+    public function test_unconfirmed_login_returns_the_email_for_confirmation(): void
+    {
+        $this->prepararPanel();
+        $this->api->responder('POST', '/auth/login', ['code' => 'EMAIL_NOT_CONFIRMED'], 403);
+        $this->post('/login', ['email' => self::INPUT['email'], 'password' => self::INPUT['password']])
+            ->assertRedirect(route('registro.confirmar'))->assertSessionHasInput('email', self::INPUT['email'])
+            ->assertSessionMissing('_old_input.password');
     }
 
     private function profileContext(bool $fail = false): void

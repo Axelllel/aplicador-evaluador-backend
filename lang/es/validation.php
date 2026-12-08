@@ -3,6 +3,7 @@
 return [
     'accepted' => 'Debes aceptar :attribute.',
     'after' => ':attribute debe ser una fecha posterior a :date.',
+    'present' => 'Debe enviarse el campo :attribute.',
     'after_or_equal' => ':attribute debe ser una fecha igual o posterior a :date.',
     'alpha_dash' => ':attribute solo puede contener letras, números, guiones y guiones bajos.',
     'alpha_num' => ':attribute solo puede contener letras y números.',
@@ -104,6 +105,7 @@ return [
         'lenguaje_otro' => 'lenguaje',
         'respuesta_modelo' => 'respuesta modelo',
         'grupo_id' => 'grupo',
+        'fecha_fin' => 'último día de clase',
         'fecha_apertura' => 'fecha de apertura',
         'fecha_cierre' => 'fecha de cierre',
         'orden' => 'orden de las preguntas',

@@ -18,6 +18,8 @@
                 required
             />
 
+            @include('grupos.campo-vigencia')
+
             <fieldset class="space-y-2" aria-describedby="ayuda-escala">
                 <legend class="mb-2 text-sm font-semibold text-primario">{{ __('grupos.nuevo.escala') }}</legend>
                 <p id="ayuda-escala" class="text-sm text-texto-suave">{{ __('grupos.nuevo.escala_ayuda') }}</p>

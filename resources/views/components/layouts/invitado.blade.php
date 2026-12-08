@@ -7,7 +7,7 @@
     Creado: 27/10/2026
     Modificado: 27/10/2026 · Leonardo Ballestero López · Logotipo sobre bloque primario con margen de 48 px
 --}}
-@props(['titulo', 'compacto' => false])
+@props(['titulo', 'compacto' => false, 'subtitulo' => null])
 <x-layouts.base :titulo="$titulo">
     <a href="#contenido" class="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:inline-flex focus:min-h-11 focus:items-center focus:rounded-lg focus:border focus:border-primario focus:bg-white focus:px-4 focus:font-semibold focus:text-primario focus:underline">
         {{ __('panel.saltar_al_contenido') }}
@@ -19,7 +19,11 @@
 
         @if ($compacto)
             <a href="{{ route('acceso') }}" class="tp-guest-brand"><x-logo :alto="48" /><span>BigBitByte.</span></a>
-            <div class="tp-guest-heading"><p class="tp-section-label">{{ __('registro.encabezado') }}</p><h1>{{ $titulo }}</h1><p>{{ __('registro.subtitulo') }}</p></div>
+            <div class="tp-guest-heading">
+                @if ($subtitulo === null)<p class="tp-section-label">{{ __('registro.encabezado') }}</p>@endif
+                <h1>{{ $titulo }}</h1>
+                <p>{{ $subtitulo ?? __('registro.subtitulo') }}</p>
+            </div>
         @else
         {{-- Margen libre del logotipo: la mitad de su alto, 48 px a 96 px (p-12). --}}
         <div class="mx-auto flex h-48 w-48 items-center justify-center rounded-xl bg-primario p-12">

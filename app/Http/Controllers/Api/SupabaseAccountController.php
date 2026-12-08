@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Services\DatabaseUserContext;
 use App\Support\ReglasRegistro;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Response;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -29,12 +31,24 @@ class SupabaseAccountController extends Controller
             return response()->json(['message' => 'Supabase no configurado.'], 503);
         }
         try {
-            $response = Http::acceptJson()->withHeaders(['apikey' => $key])->timeout(10)
-                ->post(rtrim($url, '/').'/auth/v1/signup', [
-                    'email' => $data['email'], 'password' => $data['password'],
-                ]);
+            $response = DB::transaction(function () use ($data, $url, $key): ?Response {
+                if (DB::scalar('SELECT public.fn_correo_registrado_para_alta(?)', [$data['email']])) {
+                    return null;
+                }
+
+                return Http::acceptJson()->withHeaders(['apikey' => $key])->timeout(10)
+                    ->post(rtrim($url, '/').'/auth/v1/signup', [
+                        'email' => $data['email'], 'password' => $data['password'],
+                    ]);
+            });
         } catch (Throwable $e) {
             return response()->json(['message' => 'Servicio Auth no disponible.'], 503);
+        }
+        if ($response === null || in_array($response->json('error_code'), ['user_already_exists', 'email_exists'], true)
+            || ($response->successful() && ($response->json('identities') ?? $response->json('user.identities')) === [])) {
+            $mensaje = __('registro.validacion.correo_registrado');
+
+            return response()->json(['message' => $mensaje, 'code' => 'EMAIL_ALREADY_REGISTERED', 'errors' => ['email' => [$mensaje]]], 422);
         }
         if (! $response->successful()) {
             $status = $response->status() === 429 ? 429 : ($response->serverError() ? 503 : 422);
@@ -74,6 +88,53 @@ class SupabaseAccountController extends Controller
             'confirmation_email_requested' => ! $confirmed && $confirmationRequested,
             'profile_pending' => $profilePending,
         ]], $status === 'ready' ? 201 : 202);
+    }
+
+    public function confirm(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'email' => ['required', 'email', 'max:150'],
+            'codigo' => ['required', 'string', 'regex:/^[0-9]{6}$/D'],
+        ]);
+
+        return $this->confirmationRequest('verify', ['type' => 'signup', 'email' => $data['email'], 'token' => $data['codigo']]);
+    }
+
+    public function resend(Request $request): JsonResponse
+    {
+        $data = $request->validate(['email' => ['required', 'email', 'max:150']]);
+
+        return $this->confirmationRequest('resend', ['type' => 'signup', 'email' => $data['email']]);
+    }
+
+    private function confirmationRequest(string $operation, array $payload): JsonResponse
+    {
+        $url = config('services.supabase.url');
+        $key = config('services.supabase.key');
+        if (! $url || ! $key) {
+            return response()->json(['message' => __('mensajes.error.servicio')], 503);
+        }
+        try {
+            $response = Http::acceptJson()->withHeaders(['apikey' => $key])->timeout(10)
+                ->post(rtrim($url, '/').'/auth/v1/'.$operation, $payload);
+        } catch (ConnectionException) {
+            return response()->json(['message' => __('mensajes.error.servicio')], 503);
+        }
+        if ($response->status() === 429) {
+            return response()->json(['message' => __('mensajes.aviso.demasiados_intentos')], 429);
+        }
+        if ($response->serverError()) {
+            return response()->json(['message' => __('mensajes.error.servicio')], 503);
+        }
+        if ($operation === 'resend') {
+            return response()->json(['message' => __('registro.confirmacion.reenvio')]);
+        }
+        if (! $response->successful()) {
+            return response()->json(['message' => __('registro.confirmacion.invalido')], 422);
+        }
+
+        // La sesión web comienza al ingresar con contraseña y completar el segundo factor si corresponde.
+        return response()->json(['message' => __('registro.confirmacion.confirmado')])->header('Cache-Control', 'no-store');
     }
 
     public function recover(Request $request): JsonResponse

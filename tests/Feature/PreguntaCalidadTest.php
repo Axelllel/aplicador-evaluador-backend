@@ -221,6 +221,43 @@ class PreguntaCalidadTest extends TestCase
         $this->get('/banco-de-preguntas?q=32')->assertOk()->assertSee('Álgebra lineal 32');
     }
 
+    public function test_el_buscador_ofrece_terminos_de_todo_el_banco_incluso_al_entrar_con_filtros(): void
+    {
+        $preguntas = $this->preguntasDeEjemplo(32);
+        $preguntas[30] = array_replace($preguntas[30], ['tipo' => 'abierta', 'enunciado' => 'Explica la fotosíntesis']);
+        $preguntas[31] = array_replace($preguntas[31], [
+            'tipo' => 'programacion', 'enunciado' => 'Ordena una matriz', 'lenguaje' => 'C++', 'propia' => false,
+        ]);
+        $this->prepararLecturas(['preguntas' => $preguntas]);
+
+        $pagina = $this->get('/banco-de-preguntas?q=fotosintesis&tipo=abierta&page=3')
+            ->assertOk()->assertSee('list="temas-del-banco"', false)
+            ->assertSee('<option value="fotosíntesis">', false)
+            ->assertSee('<option value="C++">', false)
+            ->assertViewHas('preguntas', fn ($filas): bool => $filas->total() === 1 && $filas->currentPage() === 1)
+            ->assertSee('Explica la fotosíntesis')->assertDontSee('Ordena una matriz');
+        $this->assertContains('matriz', $pagina->viewData('temasSugeridos'));
+
+        $this->get('/banco-de-preguntas?q=C%2B%2B')
+            ->assertOk()->assertSee('Ordena una matriz')->assertSee('Compartida · solo consulta')
+            ->assertViewHas('preguntas', fn ($filas): bool => $filas->total() === 1);
+        $this->get('/banco-de-preguntas')->assertOk()->assertViewHas('busqueda', '')
+            ->assertViewHas('preguntas', fn ($filas): bool => $filas->total() === 32 && $filas->count() === 15);
+    }
+
+    public function test_un_termino_sin_equivalente_ascii_no_se_convierte_en_una_busqueda_vacia(): void
+    {
+        $preguntas = $this->preguntasDeEjemplo(2);
+        $preguntas[0]['enunciado'] = 'Astronomía y 宇宙論';
+        $preguntas[1]['enunciado'] = 'Astronomía de posición';
+        $this->prepararLecturas(['preguntas' => $preguntas]);
+
+        $this->getJson('/banco-de-preguntas?q='.urlencode('宇宙論'))->assertOk()->assertJsonPath('total', 1);
+        $this->getJson('/banco-de-preguntas?q='.urlencode('astronomia 🪐'))->assertOk()->assertJsonPath('total', 0);
+        $this->get('/banco-de-preguntas?q='.urlencode('🪐'))->assertOk()
+            ->assertSee('No encontramos preguntas con esos filtros');
+    }
+
     public function test_busqueda_sin_coincidencias_devuelve_estado_vacio(): void
     {
         $respuesta = $this->getJson('/banco-de-preguntas?q=astronomia')->assertOk()->assertJsonPath('total', 0);

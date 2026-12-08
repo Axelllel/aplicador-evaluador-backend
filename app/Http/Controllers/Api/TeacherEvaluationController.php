@@ -11,10 +11,12 @@ use Illuminate\Validation\ValidationException;
 
 class TeacherEvaluationController extends Controller
 {
-    private function ownGroup(Request $request, int $groupId): bool
+    private function ownGroup(Request $request, int $groupId, bool $requireActive = false): bool
     {
-        return DB::table('grupo')->where('id', $groupId)
-            ->where('docente_id', $request->user()->getAuthIdentifier())->exists();
+        return DB::table('grupo_con_vigencia')->where('id', $groupId)
+            ->where('docente_id', $request->user()->getAuthIdentifier())
+            ->when($requireActive, fn ($query) => $query->where('activo', true))
+            ->exists();
     }
 
     public function index(Request $request, int $groupId): JsonResponse
@@ -42,7 +44,7 @@ class TeacherEvaluationController extends Controller
             'rubros.*.tipo' => ['required', 'string', 'max:50'],
             'rubros.*.porcentaje' => ['required', 'numeric', 'gt:0', 'lte:100', 'decimal:0,2'],
         ]);
-        if (! $this->ownGroup($request, $groupId)) {
+        if (! $this->ownGroup($request, $groupId, true)) {
             return response()->json(['message' => 'Grupo no disponible.'], 404);
         }
         $total = array_sum(array_map(fn ($r) => (int) round((float) $r['porcentaje'] * 100), $data['rubros']));

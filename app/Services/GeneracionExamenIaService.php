@@ -14,19 +14,26 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Exceptions\IaException;
+use App\Support\PonderacionExamen;
 use App\Support\ReglasGeneracionExamen;
 use App\Support\ReglasPregunta;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Throwable;
 
 class GeneracionExamenIaService
 {
-    public function __construct(private readonly DatabaseUserContext $context, private readonly AsistenciaIaService $ai) {}
+    public function __construct(
+        private readonly DatabaseUserContext $context,
+        private readonly AsistenciaIaService $ai,
+        private readonly GroqClient $groq,
+    ) {}
 
     /** Dentro de la transacción que crea el borrador; nunca consulta al proveedor. */
     public function preparar(int $examen, array $datos): void
@@ -35,7 +42,7 @@ class GeneracionExamenIaService
             throw new IaException('Falta aplicar la migración del banco compartido y de generación de exámenes.', 503);
         }
         ReglasGeneracionExamen::validarTotal($datos);
-        if (! config('ai.enabled') || ! config('ai.key')) {
+        if (! $this->groq->available()) {
             throw new IaException('La generación con IA no está disponible. Puedes crear un borrador manual.', 503);
         }
         $this->capacidad(array_sum($datos['composicion']));
@@ -76,7 +83,7 @@ class GeneracionExamenIaService
             if ($fila->reserva && $fila->reservado_en && CarbonImmutable::parse($fila->reservado_en)->gt(now()->subMinutes(3))) {
                 throw new IaException('La generación ya está en proceso. Espera antes de continuar.', 409);
             }
-            $anteriores = $this->preguntas($examen)->orderBy('ep.id')->get(['p.enunciado', 'p.tipo']);
+            $anteriores = $this->preguntas($examen)->orderBy('ep.id')->get(['ep.id', 'ep.ponderacion', 'p.enunciado', 'p.tipo']);
             if ($anteriores->count() !== (int) $fila->creadas) {
                 throw new IaException('El borrador cambió. Revisa sus preguntas antes de seguir generando.', 409);
             }
@@ -94,6 +101,7 @@ class GeneracionExamenIaService
             ]);
 
             return ['lote' => $lote, 'paso' => (int) $fila->paso, 'spec' => $spec, 'contexto' => $contexto,
+                'ponderaciones' => $anteriores->pluck('ponderacion', 'id')->all(),
                 'previas' => $anteriores->pluck('enunciado')->map(fn ($p): string => ReglasPregunta::normalizar($p))->all()];
         });
         if ($tarea['completo'] ?? false) {
@@ -122,17 +130,21 @@ class GeneracionExamenIaService
                     throw new IaException('Otra solicitud está guardando este bloque. Actualiza el progreso.', 409);
                 }
                 $this->editable($examen);
-                if ($this->preguntas($examen)->count() !== (int) $fila->creadas) {
+                $anteriores = $this->preguntas($examen)->orderBy('ep.id')->get(['ep.id', 'ep.ponderacion']);
+                if ($anteriores->pluck('ponderacion', 'id')->all() !== $tarea['ponderaciones']) {
                     throw new IaException('El borrador cambió. Revisa sus preguntas antes de seguir generando.', 409);
                 }
                 DB::selectOne('SELECT pg_advisory_xact_lock(hashtextextended(CAST(? AS text), 0))', [Auth::id()]);
-                $this->capacidad(count($resultado['preguntas']));
+                $cantidad = count($resultado['preguntas']);
+                $this->capacidad($cantidad);
+                $pesos = $this->repartirPonderacion($anteriores, $cantidad);
+                PonderacionExamen::validarDisponible($examen, array_sum($pesos));
                 $tipo = $tarea['lote']['tipo'];
                 $apartado = DB::table('apartado')->where('examen_id', $examen)->where('tipo', $tipo)->value('id');
                 if (! $apartado) {
-                    $apartado = DB::table('apartado')->insertGetId(['examen_id' => $examen, 'tipo' => $tipo, 'cantidad_preguntas' => count($resultado['preguntas'])]);
+                    $apartado = DB::table('apartado')->insertGetId(['examen_id' => $examen, 'tipo' => $tipo, 'cantidad_preguntas' => $cantidad]);
                 }
-                foreach ($resultado['preguntas'] as $pregunta) {
+                foreach ($resultado['preguntas'] as $indice => $pregunta) {
                     $id = DB::table('pregunta')->insertGetId([
                         'docente_id' => Auth::id(), 'tipo' => $tipo, 'enunciado' => $pregunta['enunciado'],
                         'respuesta_modelo' => $pregunta['respuesta_modelo'],
@@ -140,19 +152,13 @@ class GeneracionExamenIaService
                     ]);
                     DB::table('examen_pregunta')->insert([
                         'apartado_id' => $apartado, 'pregunta_id' => $id,
-                        'tiempo_segundos' => (int) $tarea['spec']['tiempo_segundos'], 'ponderacion' => 1,
+                        'tiempo_segundos' => (int) $tarea['spec']['tiempo_segundos'], 'ponderacion' => PonderacionExamen::porcentaje($pesos[$indice]),
                         'respuesta_modelo_snapshot' => $pregunta['respuesta_modelo'],
                     ]);
                 }
                 DB::table('apartado')->where('id', $apartado)->update(['cantidad_preguntas' => DB::table('examen_pregunta')->where('apartado_id', $apartado)->count()]);
-                $creadas = (int) $fila->creadas + count($resultado['preguntas']);
+                $creadas = $anteriores->count() + $cantidad;
                 $completo = $creadas === array_sum($tarea['spec']['composicion']);
-                // Repartir en centésimas sin redondeos acumulados: siempre suma exactamente 100 %.
-                $ids = $this->preguntas($examen)->orderBy('ep.id')->pluck('ep.id');
-                $base = intdiv(10000, $creadas);
-                foreach ($ids as $indice => $id) {
-                    DB::table('examen_pregunta')->where('id', $id)->update(['ponderacion' => ($base + ($indice < 10000 % $creadas ? 1 : 0)) / 100]);
-                }
                 DB::table('generacion_examen_ia')->where('examen_id', $examen)->update([
                     'paso' => $tarea['paso'] + 1, 'creadas' => $creadas, 'estado' => $completo ? 'completo' : 'pendiente',
                     'reserva' => null, 'reservado_en' => null, 'actualizado_en' => now(),
@@ -163,12 +169,32 @@ class GeneracionExamenIaService
         } catch (Throwable $exception) {
             $this->context->ejecutarComoDocente(fn () => DB::table('generacion_examen_ia')->where('examen_id', $examen)->where('reserva', $reserva)
                 ->update(['estado' => 'fallido', 'reserva' => null, 'reservado_en' => null, 'actualizado_en' => now()]));
-            if ($exception instanceof IaException) {
+            if ($exception instanceof IaException || $exception instanceof ValidationException) {
                 throw $exception;
             }
             report($exception);
             throw new IaException('No se pudo guardar este bloque. El avance anterior se conserva; puedes reintentar.');
         }
+    }
+
+    /** Reparte el 100 % por orden de asignación y devuelve las centésimas de las preguntas nuevas. */
+    private function repartirPonderacion(Collection $anteriores, int $cantidad): array
+    {
+        $total = $anteriores->count() + $cantidad;
+        $base = intdiv(PonderacionExamen::TOTAL_CENTESIMAS, $total);
+        $resto = PonderacionExamen::TOTAL_CENTESIMAS % $total;
+        $pesos = array_merge(array_fill(0, $resto, $base + 1), array_fill(0, $total - $resto, $base));
+
+        // Liberar los porcentajes que bajan antes de subir otros o insertar el lote.
+        $cambios = $anteriores->sortBy(fn (object $p, int $i): int => $pesos[$i] - PonderacionExamen::centesimas($p->ponderacion));
+        foreach ($cambios as $indice => $anterior) {
+            if ($pesos[$indice] !== PonderacionExamen::centesimas($anterior->ponderacion)) {
+                DB::table('examen_pregunta')->where('id', $anterior->id)
+                    ->update(['ponderacion' => PonderacionExamen::porcentaje($pesos[$indice])]);
+            }
+        }
+
+        return array_slice($pesos, $anteriores->count());
     }
 
     public function cancelar(int $examen): array
@@ -220,7 +246,7 @@ class GeneracionExamenIaService
 
     private function editable(int $examen): void
     {
-        $e = DB::table('examen as e')->join('grupo as g', 'g.id', '=', 'e.grupo_id')
+        $e = DB::table('examen as e')->join('grupo_con_vigencia as g', 'g.id', '=', 'e.grupo_id')
             ->where('e.id', $examen)->where('g.docente_id', Auth::id())->first(['e.publicado', 'g.activo']);
         if (! $e || ! $e->activo || $e->publicado || DB::table('intento_examen')->where('examen_id', $examen)->exists()) {
             throw new IaException('Solo puedes generar preguntas en un borrador de un grupo activo y sin intentos.', 409);

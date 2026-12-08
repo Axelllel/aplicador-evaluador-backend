@@ -28,7 +28,9 @@ Para trabajo nuevo: crear una rama desde `develop`, abrir el PR a `develop` y vi
 
 En Supabase, consulta **Authentication → Sign In / Providers → Email → Email OTP expiration**. Si cambias el plazo, configura en Laravel `SUPABASE_RECOVERY_LINK_MINUTES` con el mismo valor en minutos. El valor predeterminado es 60 minutos (3600 segundos en la configuración local).
 
-El portal usa PKCE y el enlace debe abrirse en el navegador desde el que se solicitó. La URL de retorno que configura Laravel (`SUPABASE_PASSWORD_RESET_URL`) debe figurar en **Authentication → URL Configuration → Redirect URLs**. En **Authentication → Email Templates → Reset password**, puedes usar [la plantilla de recuperación](supabase/templates/recovery.html). Conserva la variable `{{ .ConfirmationURL }}` y ajusta el plazo de la plantilla si difiere de 60 minutos.
+Con `.env.example`, Sail publica el portal en `http://localhost:8000` y Laravel envía `http://localhost:8000/restablecer-contrasena` como retorno. Para usar `127.0.0.1`, fija `APP_URL=http://127.0.0.1:8000` y abre el portal con esa dirección. Si defines `SUPABASE_PASSWORD_RESET_URL`, usa la ruta de recuperación de ese mismo origen. Puedes comprobar la configuración local con `python3 tests/config/test_recuperacion_local.py` (Python 3.11 o posterior).
+
+El portal usa PKCE y el enlace debe abrirse en el mismo navegador y con el mismo origen desde el que se solicitó. La URL de retorno que configura Laravel (`SUPABASE_PASSWORD_RESET_URL`) debe figurar en **Authentication → URL Configuration → Redirect URLs**. En **Authentication → Email Templates → Reset password**, puedes usar [la plantilla de recuperación](supabase/templates/recovery.html). Conserva la variable `{{ .ConfirmationURL }}` y ajusta el plazo de la plantilla si difiere de 60 minutos.
 
 ---
 

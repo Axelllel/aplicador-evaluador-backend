@@ -22,6 +22,7 @@ use App\Http\Requests\PonderacionPreguntaRequest;
 use App\Services\ConsultasPanelService;
 use App\Services\ExamenesPanelService;
 use App\Services\PanelApiService;
+use App\Support\PonderacionExamen;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
@@ -52,11 +53,8 @@ class ApartadoController extends Controller
         $fila = $this->examenes->filas(collect([$datosDelExamen]), $this->consultas->grupos())->first();
         $esBorrador = $fila['estado'] === 'borrador';
 
-        $usadas = $apartados->flatMap(fn (array $apartado): array => array_column($apartado['preguntas'] ?? [], 'pregunta_id'));
-        $ponderacionTotal = $apartados->sum(fn (array $apartado): float => array_sum(array_map(
-            fn (array $pregunta): float => (float) $pregunta['ponderacion'],
-            $apartado['preguntas'] ?? [],
-        )));
+        $asignadas = $apartados->flatMap(fn (array $apartado): array => $apartado['preguntas'] ?? []);
+        $usadas = $asignadas->pluck('pregunta_id');
 
         $disponibles = $esBorrador
             ? $this->consultas->preguntas()->reject(fn (array $pregunta): bool => $usadas->contains($pregunta['id']))
@@ -67,7 +65,7 @@ class ApartadoController extends Controller
             'detalle' => $datosDelExamen,
             'apartados' => $apartados,
             'esBorrador' => $esBorrador,
-            'ponderacionTotal' => round((float) $ponderacionTotal, 2),
+            'totalCentesimas' => $asignadas->sum(fn (array $p): int => PonderacionExamen::centesimas($p['ponderacion'])),
             'tiposDePreguntas' => $disponibles->pluck('tipo', 'id')->all(),
             'enunciadosDePreguntas' => $disponibles->pluck('enunciado', 'id')->all(),
             'preguntasDisponibles' => $esBorrador
@@ -129,6 +127,11 @@ class ApartadoController extends Controller
         $respuesta = $this->api->patch('/teacher/exams/'.$examen.'/questions/'.$examenPregunta.'/weight', [
             'ponderacion' => $solicitud->validated('nueva_ponderacion'),
         ]);
+
+        if ($respuesta->esDeValidacion() && isset($respuesta->errores()['ponderacion'])) {
+            return back()->withInput($solicitud->only('nueva_ponderacion') + ['examen_pregunta_id' => $examenPregunta])
+                ->withErrors(['nueva_ponderacion' => $respuesta->errores()['ponderacion']]);
+        }
 
         return $this->redirigirSegunRespuesta(
             $respuesta,
