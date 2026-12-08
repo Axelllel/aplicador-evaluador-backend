@@ -126,6 +126,7 @@ return [
         'ya_minima' => 'Esta pregunta ya tiene el mínimo de 0.01 %. Reduce la ponderación de otra pregunta.',
         'reduccion_previa' => 'Puedes guardar esta reducción. Aún quedarán :valor % por ajustar.',
         'total_previo' => 'Al guardar, el total será de :valor %.',
+        'total_invalido' => 'Con este valor, el total sería de :valor %.',
         'disponible' => 'Puedes asignar hasta :valor % a esta pregunta.',
         'sin_saldo' => 'Reduce una ponderación guardada para liberar porcentaje.',
         'formato' => 'Introduce un porcentaje mayor que cero con un máximo de dos decimales.',

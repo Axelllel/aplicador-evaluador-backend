@@ -20,6 +20,7 @@ if (messages) {
         const reductionHint = original === 1 ? text.ya_minima : percent(text.solo_reduccion, original);
         const weight = form.querySelector('[data-composition-weight]');
         const total = form.querySelector('[data-composition-total]');
+        const note = form.querySelector('[data-composition-note]');
         const submit = form.querySelector('[type="submit"]');
 
         function render(edited) {
@@ -46,11 +47,12 @@ if (messages) {
                         error = summary;
                     }
                 }
-                feedback = percent(text.total_previo, assigned + pending) + ' ' + summary;
+                feedback = percent(error ? text.total_invalido : text.total_previo, assigned + pending) + ' ' + summary;
             }
             weight.setCustomValidity(error);
             if (edited) weight.setAttribute('aria-invalid', String(!weight.validity.valid));
             submit.disabled = pending === null || !weight.validity.valid;
+            if (note) note.hidden = available <= 0 || Boolean(error);
             total.textContent = edited || error || form.hasAttribute('data-exam-composer') ? feedback : '';
         }
         weight.addEventListener('input', () => render(true));

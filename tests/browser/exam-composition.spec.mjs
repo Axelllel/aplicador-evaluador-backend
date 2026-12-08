@@ -5,11 +5,14 @@ test('el alta y cada edición usan su propio saldo en centésimas', async ({ pag
     const add = page.locator('[data-exam-composer]');
     const weight = add.locator('[data-composition-weight]');
     const submit = add.getByRole('button', { name: 'Agregar al examen' });
+    const note = add.getByText('La pregunta se añadirá al examen con el valor que indiques.', { exact: true });
+    await expect(note).toBeVisible();
     await add.locator('[name="pregunta_id"]').selectOption('9');
     await add.locator('[name="tiempo_segundos"]').fill('60');
     await expect(weight).toHaveAttribute('max', '0.01');
     await weight.fill('0.02');
-    await expect(add.locator('[data-composition-total]')).toContainText('100.01 %');
+    await expect(add.locator('[data-composition-total]')).toContainText('Con este valor, el total sería de 100.01 %');
+    await expect(note).toBeHidden();
     await expect(add.locator('[data-composition-total]')).toContainText('excede el límite por 0.01 %');
     await expect(submit).toBeDisabled();
     expect(await add.evaluate(form => form.checkValidity())).toBe(false);
@@ -18,6 +21,7 @@ test('el alta y cada edición usan su propio saldo en centésimas', async ({ pag
     await expect(submit).toBeDisabled();
     await weight.fill('0.01');
     await expect(submit).toBeEnabled();
+    await expect(note).toBeVisible();
     await expect(add.locator('[data-composition-total]')).toContainText('100.00 %');
     expect(await add.evaluate(form => form.checkValidity())).toBe(true);
 
@@ -39,6 +43,7 @@ test('el alta y cada edición usan su propio saldo en centésimas', async ({ pag
 test('al alcanzar el 100 % se bloquea el alta y cada fila conserva su peso disponible', async ({ page }) => {
     await page.goto('/qa-exam-composition-full.html');
     const add = page.locator('[data-exam-composer]');
+    await expect(add.getByText('La pregunta se añadirá al examen con el valor que indiques.', { exact: true })).toBeHidden();
     await expect(add.locator('[data-composition-weight]')).toHaveAttribute('max', '0.00');
     await expect(add.locator('[data-composition-total]')).toContainText('liberar porcentaje');
     await expect(add.getByRole('button', { name: 'Agregar al examen' })).toBeDisabled();

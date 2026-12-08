@@ -76,7 +76,12 @@
                             <x-campo-texto nombre="ponderacion" tipo="number" :etiqueta="__('examenes.apartados.asignar.ponderacion')" min="0.01" :max="\App\Support\PonderacionExamen::porcentaje(max(0, $saldoCentesimas))" step="0.01" inputmode="decimal" :aria-describedby="$errors->has('ponderacion') ? null : 'saldo-al-agregar'" data-composition-weight required />
                         </div>
                         <p id="saldo-al-agregar" class="tp-composition-balance" data-composition-total aria-live="polite" aria-atomic="true">{{ $saldoCentesimas <= 0 ? __('examenes.composicion.sin_saldo') : __('examenes.composicion.disponible', ['valor' => \App\Support\PonderacionExamen::porcentaje($saldoCentesimas)]) }}</p>
-                        <div class="tp-form-actions"><p><x-icon name="information-circle" />{{ __('examenes.composicion.nota') }}</p><x-boton type="submit" icono="plus" ancho="movil" :disabled="$saldoCentesimas <= 0">{{ __('examenes.composicion.agregar') }}</x-boton></div>
+                        <div class="tp-form-actions">
+                            <p data-composition-note @if ($saldoCentesimas <= 0 || $errors->has('ponderacion')) hidden @endif>
+                                <x-icon name="information-circle" />{{ __('examenes.composicion.nota') }}
+                            </p>
+                            <x-boton type="submit" icono="plus" ancho="movil" :disabled="$saldoCentesimas <= 0">{{ __('examenes.composicion.agregar') }}</x-boton>
+                        </div>
                     </form>
                 @endif
             </x-tarjeta>

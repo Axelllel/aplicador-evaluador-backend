@@ -16,6 +16,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Support\ReglasExamen;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 
@@ -248,12 +249,16 @@ class ResultadosPanelService
     }
 
     /**
-     * Da formato a una fecha de la API; null si no hay.
+     * Presenta las fechas de la API en la zona horaria del docente.
      */
     public function fecha(mixed $fecha): ?string
     {
-        return is_string($fecha) && $fecha !== ''
-            ? CarbonImmutable::parse($fecha)->format(ExamenesPanelService::FORMATO_DE_FECHA)
-            : null;
+        if (! is_string($fecha) || $fecha === '') {
+            return null;
+        }
+
+        $zona = ReglasExamen::zonaDelDocente();
+
+        return CarbonImmutable::parse($fecha, $zona)->setTimezone($zona)->format(ExamenesPanelService::FORMATO_DE_FECHA);
     }
 }

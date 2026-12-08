@@ -131,7 +131,7 @@ class ResultadosPanelTest extends TestCase
             ->assertSee('Carla Soto')
             ->assertSee('Finalizado')
             ->assertSee('En progreso')
-            ->assertSee('06/11/2026 10:30')
+            ->assertSee('06/11/2026 04:30')
             ->assertSee('9 de 10')
             ->assertSee('Pendiente de calificar')
             ->assertSee('Sin entregar')
@@ -264,7 +264,7 @@ class ResultadosPanelTest extends TestCase
             ->assertSee('Salida de pantalla')
             ->assertSee('Media')
             ->assertSee('Alta')
-            ->assertSee('06/11/2026 09:40')
+            ->assertSee('06/11/2026 03:40')
             ->assertSee($this->urlDeLaRespuesta(201), false)
             ->assertSee($this->urlDeLaRespuesta(202), false)
             ->assertSee('name="_method" value="PATCH"', false);
