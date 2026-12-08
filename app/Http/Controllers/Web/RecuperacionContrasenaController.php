@@ -3,7 +3,7 @@
 /**
  * Archivo: RecuperacionContrasenaController.php
  * Módulo: app/Http/Controllers/Web
- * Descripción: Solicitud con doble captura del correo y restablecimiento sin iniciar sesión en el portal.
+ * Descripción: Solicitud con el correo registrado en Supabase Auth y restablecimiento sin iniciar sesión en el portal.
  * Autor: Axel Rebollo Zeferino
  * Creado: 24/11/2026
  * Modificado: 24/11/2026 · Equipo BigBitByte · Recuperación docente
@@ -26,8 +26,6 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
 
 class RecuperacionContrasenaController extends Controller
 {
-    public const SOLICITUD = 'bbb.password_recovery';
-
     public const AUTORIZACION = 'bbb.password_reset';
 
     public function create(): View
@@ -35,42 +33,16 @@ class RecuperacionContrasenaController extends Controller
         return view('auth.recuperar-contrasena', ['modo' => 'correo']);
     }
 
-    public function preparar(Request $request): RedirectResponse
-    {
-        $data = $request->validate(['email' => ['required', 'email', 'max:150']]);
-        $request->session()->put(self::SOLICITUD, ['email' => trim($data['email']), 'expira' => time() + 900, 'enviado' => false]);
-
-        return redirect()->route('password.confirm');
-    }
-
-    public function confirmar(Request $request): View|RedirectResponse
-    {
-        $estado = $request->session()->get(self::SOLICITUD);
-        if (! is_array($estado) || ($estado['expira'] ?? 0) <= time()) {
-            return redirect()->route('password.request');
-        }
-
-        return view('auth.recuperar-contrasena', ['modo' => $estado['enviado'] ? 'enviado' : 'confirmar', 'pista' => $this->pista($estado['email'])]);
-    }
-
     public function enviar(Request $request, PanelApiService $api): RedirectResponse
     {
-        $data = $request->validate(['email_confirmation' => ['required', 'email', 'max:150']]);
-        $estado = $request->session()->get(self::SOLICITUD);
-        if (! is_array($estado) || ($estado['expira'] ?? 0) <= time() || $estado['enviado']) {
-            return redirect()->route('password.request');
-        }
-        if (! hash_equals(mb_strtolower($estado['email']), mb_strtolower(trim($data['email_confirmation'])))) {
-            return redirect()->route('password.confirm')->withErrors(['email_confirmation' => __('recuperacion.no_coincide')]);
-        }
-        $response = $api->publico('/auth/recover', ['email' => $estado['email'], 'web_redirect' => true]);
-        if (! $response->exitosa()) {
-            return redirect()->route('password.confirm')->with('error', $response->estado === 429 ? __('mensajes.aviso.demasiados_intentos') : __('recuperacion.servicio'));
-        }
-        $estado['enviado'] = true;
-        $request->session()->put(self::SOLICITUD, $estado);
+        $data = $request->validate(['email' => ['required', 'email', 'max:150']]);
+        $response = $api->publico('/auth/recover', ['email' => $data['email'], 'web_redirect' => true]);
 
-        return redirect()->route('password.confirm');
+        if (! $response->exitosa()) {
+            return redirect()->route('password.request')->with('error', $response->estado === 429 ? __('mensajes.aviso.demasiados_intentos') : __('recuperacion.servicio'));
+        }
+
+        return redirect()->route('password.sent');
     }
 
     public function reset(Request $request): View
@@ -117,7 +89,7 @@ class RecuperacionContrasenaController extends Controller
 
             return redirect()->route('password.reset')->with('error', __('recuperacion.nuevo_enlace'));
         }
-        $request->session()->forget([self::SOLICITUD, self::AUTORIZACION]);
+        $request->session()->forget(self::AUTORIZACION);
         foreach ([SesionPanelService::CLAVE, SesionPanelService::CLAVE_ADMIN] as $key) {
             if ($request->session()->get($key.'.docente.id') === $grant['id']) {
                 $request->session()->forget($key);

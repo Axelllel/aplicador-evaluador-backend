@@ -3,7 +3,7 @@
 /**
  * Archivo: RecuperacionContrasenaTest.php
  * Módulo: tests/Feature
- * Descripción: Comprueba doble captura del correo, prueba de recuperación válida, caducidad y cambio sin crear sesión.
+ * Descripción: Comprueba el envío con una sola captura del correo, prueba de recuperación válida, caducidad y cambio sin crear sesión.
  * Autor: Axel Rebollo Zeferino
  * Creado: 24/11/2026
  * Modificado: 24/11/2026 · Equipo BigBitByte · Recuperación docente
@@ -20,13 +20,10 @@ use Illuminate\Http\Client\Factory;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Http;
 use Mockery;
-use Tests\Support\ConPanelFalso;
 use Tests\TestCase;
 
 class RecuperacionContrasenaTest extends TestCase
 {
-    use ConPanelFalso;
-
     private const UID = '11111111-1111-4111-8111-111111111111';
 
     private const EMAIL = 'docente@outlook.com';
@@ -64,29 +61,39 @@ class RecuperacionContrasenaTest extends TestCase
         ]);
     }
 
-    public function test_login_tiene_acceso_y_primero_se_captura_el_correo_sin_solicitar_envio(): void
+    public function test_el_login_enlaza_a_un_formulario_con_una_captura_del_correo(): void
     {
         $this->get('/login')->assertOk()->assertSee(route('password.request'), false)->assertSee('¿Olvidaste tu contraseña?');
-        $this->post('/recuperar-contrasena', ['email' => self::EMAIL])->assertRedirect(route('password.confirm'))
-            ->assertSessionHas(Recovery::SOLICITUD.'.email', self::EMAIL);
-        $this->get('/recuperar-contrasena/confirmar')->assertOk()->assertSee('d*****@outlook.com')->assertSee('Enviaremos el enlace a este correo')->assertDontSee(self::EMAIL)
+        $this->get('/recuperar-contrasena')->assertOk()
+            ->assertSee('Enviar enlace de recuperación')
+            ->assertDontSee('email_confirmation')
             ->assertHeader('Cache-Control', 'no-store, private')->assertHeader('Referrer-Policy', 'no-referrer');
         Http::assertNothingSent();
     }
 
-    public function test_solo_solicita_el_correo_si_la_segunda_captura_coincide(): void
+    public function test_una_solicitud_valida_se_delega_a_supabase_y_muestra_un_aviso_generico(): void
     {
-        $this->prepararPanel();
-        $this->withSession([Recovery::SOLICITUD => ['email' => self::EMAIL, 'expira' => time() + 900, 'enviado' => false]]);
-        $this->post('/recuperar-contrasena/confirmar', ['email_confirmation' => 'otra@outlook.com'])->assertRedirect(route('password.confirm'))->assertSessionHasErrors('email_confirmation');
-        $this->assertCount(0, $this->api->llamadasA('POST', '/auth/recover'));
-        $this->api->responder('POST', '/auth/recover', ['message' => 'Solicitud recibida']);
-        $this->post('/recuperar-contrasena/confirmar', ['email_confirmation' => 'DOCENTE@OUTLOOK.COM'])->assertRedirect(route('password.confirm'));
-        $this->assertSame(['email' => self::EMAIL, 'web_redirect' => true], $this->api->llamadasA('POST', '/auth/recover')[0]['datos']);
-        $this->get('/recuperar-contrasena/confirmar')->assertOk()->assertSee('Si el correo corresponde a una cuenta registrada')
+        Http::fake(['auth.example.test/auth/v1/recover*' => Http::response([], 200)]);
+        $this->post('/recuperar-contrasena', ['email' => self::EMAIL])
+            ->assertRedirect(route('password.sent'))->assertSessionMissing('bbb.password_recovery');
+        Http::assertSentCount(1);
+        Http::assertSent(fn ($request) => $request['email'] === self::EMAIL);
+        $this->get('/recuperar-contrasena/enviado')->assertOk()->assertSee('Si el correo corresponde a una cuenta registrada')
             ->assertSee('El enlace vence y solo se puede usar una vez.')
             ->assertSee('Solicitar otro enlace')
-            ->assertDontSee(self::EMAIL);
+            ->assertDontSee(self::EMAIL)
+            ->assertDontSee('d*****@outlook.com');
+    }
+
+    public function test_la_api_devuelve_el_mismo_aviso_ante_respuestas_que_distinguen_la_cuenta(): void
+    {
+        Http::fake(['auth.example.test/auth/v1/recover*' => Http::sequence()
+            ->push([], 200)
+            ->push(['error_code' => 'user_not_found'], 404)
+            ->push(['error_code' => 'over_email_send_rate_limit'], 429)]);
+        $mensaje = $this->postJson('/api/v1/auth/recover', ['email' => self::EMAIL])->assertOk()->json();
+        $this->postJson('/api/v1/auth/recover', ['email' => 'sin-cuenta@example.test'])->assertOk()->assertExactJson($mensaje);
+        $this->postJson('/api/v1/auth/recover', ['email' => self::EMAIL])->assertOk()->assertExactJson($mensaje);
     }
 
     public function test_el_destino_del_enlace_es_fijo_y_no_acepta_una_url_del_cliente(): void
@@ -98,10 +105,9 @@ class RecuperacionContrasenaTest extends TestCase
 
     public function test_el_error_del_correo_no_se_presenta_como_envio_exitoso(): void
     {
-        $this->prepararPanel();
-        $this->withSession([Recovery::SOLICITUD => ['email' => self::EMAIL, 'expira' => time() + 900, 'enviado' => false]]);
-        $this->api->responder('POST', '/auth/recover', [], 503);
-        $this->post('/recuperar-contrasena/confirmar', ['email_confirmation' => self::EMAIL])->assertSessionHas('error')->assertSessionHas(Recovery::SOLICITUD.'.enviado', false);
+        Http::fake(['auth.example.test/auth/v1/recover*' => Http::response([], 503)]);
+        $this->post('/recuperar-contrasena', ['email' => self::EMAIL])
+            ->assertRedirect(route('password.request'))->assertSessionHas('error');
     }
 
     public function test_un_jwt_normal_falsificado_o_viejo_no_autoriza_el_cambio(): void

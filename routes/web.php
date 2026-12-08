@@ -54,9 +54,8 @@ Route::post('/registro', [RegistroController::class, 'store'])->name('registro.s
 // Recuperación separada del login; nunca inicia una sesión del portal.
 Route::middleware(NoStoreResponse::class)->group(function (): void {
     Route::get('/recuperar-contrasena', [RecuperacionContrasenaController::class, 'create'])->name('password.request');
-    Route::post('/recuperar-contrasena', [RecuperacionContrasenaController::class, 'preparar'])->middleware('throttle:10,1')->name('password.prepare');
-    Route::get('/recuperar-contrasena/confirmar', [RecuperacionContrasenaController::class, 'confirmar'])->name('password.confirm');
-    Route::post('/recuperar-contrasena/confirmar', [RecuperacionContrasenaController::class, 'enviar'])->middleware('throttle:5,1')->name('password.email');
+    Route::post('/recuperar-contrasena', [RecuperacionContrasenaController::class, 'enviar'])->middleware('throttle:5,1')->name('password.email');
+    Route::view('/recuperar-contrasena/enviado', 'auth.recuperar-contrasena', ['modo' => 'enviado'])->name('password.sent');
     Route::get('/restablecer-contrasena', [RecuperacionContrasenaController::class, 'reset'])->name('password.reset');
     Route::post('/restablecer-contrasena/verificar', [RecuperacionContrasenaController::class, 'verificar'])->middleware('throttle:10,1')->name('password.verify');
     Route::post('/restablecer-contrasena', [RecuperacionContrasenaController::class, 'actualizar'])->middleware('throttle:5,1')->name('password.update');
