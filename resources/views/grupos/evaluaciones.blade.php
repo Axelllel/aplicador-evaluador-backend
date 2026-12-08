@@ -1,3 +1,11 @@
+{{--
+    Archivo: evaluaciones.blade.php
+    Módulo: resources/views/grupos
+    Descripción: Configuración de pesos y consulta de calificaciones ponderadas.
+    Autor: Equipo BigBitByte
+    Creado: 07/12/2026
+    Modificado: 07/12/2026 · Equipo BigBitByte · Versión inicial
+--}}
 <x-layouts.panel titulo="Evaluación del grupo" :descripcion="$grupo['materia']">
     <div class="space-y-6">
         <div class="flex flex-wrap gap-3">

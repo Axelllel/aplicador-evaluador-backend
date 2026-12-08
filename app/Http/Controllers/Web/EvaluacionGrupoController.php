@@ -1,5 +1,14 @@
 <?php
 
+/**
+ * Archivo: EvaluacionGrupoController.php
+ * Módulo: app/Http/Controllers/Web
+ * Descripción: Configura evaluaciones de grupo y captura calificaciones por rubro.
+ * Autor: Equipo BigBitByte
+ * Creado: 07/12/2026
+ * Modificado: 07/12/2026 · Equipo BigBitByte · Versión inicial
+ */
+
 declare(strict_types=1);
 
 namespace App\Http\Controllers\Web;
