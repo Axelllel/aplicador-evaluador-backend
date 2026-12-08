@@ -39,7 +39,7 @@ class GrupoController extends Controller
     ) {}
 
     /**
-     * Muestra el formulario de nuevo grupo y los grupos con su folio y QR.
+     * Muestra los grupos con su folio y QR.
      */
     public function index(): View
     {

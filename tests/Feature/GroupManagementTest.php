@@ -76,6 +76,16 @@ class GroupManagementTest extends TestCase
     {
         $this->api->responder('POST', '/teacher/groups', ['data' => ['id' => 1]], 201);
         $this->api->responder('GET', '/teacher/groups/1/evaluations', ['data' => []]);
+        $this->get('/grupos')->assertOk()
+            ->assertSee(route('panel.grupos.create'), false)
+            ->assertDontSee('name="configurar_evaluacion"', false);
+        $this->get('/grupos/crear')->assertOk()
+            ->assertSee('name="materia"', false)
+            ->assertSee('name="configurar_evaluacion"', false);
+        $this->from('/grupos/crear')->post('/grupos', ['materia' => '', 'configurar_evaluacion' => '1'])
+            ->assertRedirect('/grupos/crear')->assertSessionHasErrors('materia')
+            ->assertSessionHas('_old_input.configurar_evaluacion', '1');
+
         $this->post('/grupos', ['materia' => 'Historia', 'configurar_evaluacion' => '0'])
             ->assertRedirect(route('panel.grupos'));
         $this->post('/grupos', ['materia' => 'Historia', 'configurar_evaluacion' => '1'])

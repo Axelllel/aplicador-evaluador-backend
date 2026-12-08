@@ -14,7 +14,7 @@
         <section role="alert" aria-labelledby="sin-grupo-titulo" data-no-group-notice class="tp-prerequisite">
             <span class="tp-context-icon"><x-icon name="user-group" /></span>
             <div><h2 id="sin-grupo-titulo">Primero crea un grupo</h2><p>{{ __('examenes.nuevo.sin_grupos') }} Asigna el grupo a tus estudiantes antes de preparar su evaluación.</p></div>
-            <x-boton :href="route('panel.grupos').'#titulo-nuevo-grupo'" icono="plus">Crear mi primer grupo</x-boton>
+            <x-boton :href="route('panel.grupos.create')" icono="plus">Crear mi primer grupo</x-boton>
         </section>
     @endif
     <nav class="tp-workflow" aria-label="{{ __('workspace.exams.workflow') }}"><span class="is-current"><b>1</b>{{ __('workspace.exams.step_one') }}</span><span><b>2</b>{{ __('workspace.exams.step_two') }}</span><span><b>3</b>{{ __('workspace.exams.step_three') }}</span></nav>
