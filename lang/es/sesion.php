@@ -12,6 +12,9 @@
 declare(strict_types=1);
 
 return [
+    'cuenta_suspendida' => 'Tu cuenta está suspendida. Comunícate con administración.',
+    'mostrar_clave' => 'Mostrar contraseña',
+    'ocultar_clave' => 'Ocultar contraseña',
     'titulo' => 'Iniciar sesión',
 
     'perfiles' => [

@@ -133,7 +133,6 @@ class EstadisticasPanelService
 
             $porcentajes = $notas->map(fn (float $nota): float => $this->aPorcentaje($nota, $escala));
             $resumen = $this->resumen($porcentajes);
-            $factor = $escala === '0-10' ? 0.1 : 1.0;
 
             return [
                 'id' => (int) $examen['id'],
@@ -147,9 +146,9 @@ class EstadisticasPanelService
                 )->count(),
                 'calificados' => $resumen['calificados'],
                 // Promedio, mínimo y máximo en la escala del propio examen.
-                'promedio' => $resumen['promedio'] !== null ? round($resumen['promedio'] * $factor, 2) : null,
-                'minimo' => $resumen['minimo'] !== null ? round($resumen['minimo'] * $factor, 2) : null,
-                'maximo' => $resumen['maximo'] !== null ? round($resumen['maximo'] * $factor, 2) : null,
+                'promedio' => $notas->isNotEmpty() ? round($notas->avg(), 2) : null,
+                'minimo' => $notas->min(),
+                'maximo' => $notas->max(),
                 'promedio_porcentaje' => $resumen['promedio'],
                 'aprobados' => $resumen['aprobados'],
                 'tasa_aprobacion' => $resumen['tasa_aprobacion'],

@@ -54,6 +54,9 @@
         <x-tarjeta class="space-y-4">
             <h2 class="text-xl font-semibold text-primario">{{ __('suscripcion.resumen_pago.compra') }}</h2>
 
+            @if ($planVigente)
+                <p>{{ __('suscripcion.cotizacion.nuevo_periodo') }}</p>
+            @endif
             <dl class="space-y-2">
                 @foreach ($seleccion + ['capacidad' => $grupos * $alumnos] as $concepto => $cantidad)
                     <div class="flex justify-between gap-3">

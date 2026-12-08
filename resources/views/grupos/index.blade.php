@@ -40,6 +40,7 @@
                         :ayuda="__('grupos.nuevo.ayuda')"
                         maxlength="150"
                     />
+                    @include('grupos.campo-vigencia')
                     <div class="flex justify-end">
                         <x-boton type="submit" accion="guardar" ancho="movil" class="tp-primary-action" />
                     </div>
@@ -51,15 +52,19 @@
             <div class="tp-section-heading">
                 <div>
                     <p class="tp-section-label">TUS RECURSOS</p>
-                    <h2 id="titulo-lista-de-grupos">{{ __('grupos.lista.encabezado') }}</h2>
-                    <p>Consulta y comparte los grupos que ya creaste.</p>
+                    <h2 id="titulo-lista-de-grupos">{{ $finalizados ? __('grupos.vigencia.finalizados') : __('grupos.lista.encabezado') }}</h2>
+                    @if ($finalizados || $hayFinalizados)
+                        <a class="underline" href="{{ route('panel.grupos', $finalizados ? [] : ['estado' => 'finalizados']) }}#titulo-lista-de-grupos">
+                            {{ $finalizados ? __('grupos.vigencia.ver_activos') : __('grupos.vigencia.ver_finalizados') }}
+                        </a>
+                    @endif
                 </div>
             </div>
 
             @if ($grupos->isEmpty())
                 <x-tarjeta class="tp-group-card tp-empty-card">
                     <div class="tp-empty-icon" aria-hidden="true">▦</div>
-                    <p>{{ __('grupos.lista.vacia') }}</p>
+                    <p>{{ $finalizados ? __('grupos.vigencia.sin_finalizados') : ($hayFinalizados ? __('grupos.vigencia.sin_activos') : __('grupos.lista.vacia')) }}</p>
                 </x-tarjeta>
             @else
                 <div class="grid gap-6 md:grid-cols-2">
@@ -68,11 +73,18 @@
                             <div class="flex flex-wrap items-center justify-between gap-2">
                                 <h3 class="text-base font-semibold text-primario">{{ $grupo['materia'] }}</h3>
                                 <x-insignia :tono="$grupo['activo'] ? 'exito' : 'neutro'">
-                                    {{ $grupo['activo'] ? __('grupos.lista.activo') : __('grupos.lista.inactivo') }}
+                                    {{ $grupo['activo'] ? __('grupos.lista.activo') : __('grupos.vigencia.finalizado') }}
                                 </x-insignia>
                             </div>
 
-                            <x-qr-grupo :folio="$grupo['folio_codigo']" :svg="$grupo['qr_svg']" />
+                            @if (!empty($grupo['fecha_fin']))
+                                <p>{{ __('grupos.vigencia.fecha') }} · <time datetime="{{ $grupo['fecha_fin'] }}">{{ \Carbon\CarbonImmutable::parse($grupo['fecha_fin'])->format('d/m/Y') }}</time></p>
+                            @elseif ($grupo['activo'])
+                                <p>{{ __('grupos.vigencia.abierto') }}</p>
+                            @endif
+                            @if ($grupo['activo'])
+                                <x-qr-grupo :folio="$grupo['folio_codigo']" :svg="$grupo['qr_svg']" />
+                            @endif
 
                             <div class="flex flex-wrap justify-center gap-3">
                                 <x-boton
@@ -80,20 +92,23 @@
                                     :href="route('panel.grupos.alumnos', $grupo['id'])"
                                     class="tp-secondary-action"
                                 >Ver alumnos</x-boton>
-                                <x-boton
-                                    variante="secundario"
-                                    accion="descargar_qr"
-                                    :href="$grupo['qr_descarga']"
-                                    download="qr-{{ $grupo['folio_codigo'] }}.svg"
-                                    class="tp-secondary-action"
-                                />
-                                <x-boton
-                                    variante="secundario"
-                                    accion="copiar_folio"
-                                    data-copiar="{{ $grupo['folio_codigo'] }}"
-                                    data-copiar-aviso="aviso-folio-copiado"
-                                    class="tp-secondary-action"
-                                />
+                                @if ($grupo['activo'])
+                                    <x-boton variante="secundario" :href="route('panel.grupos.vigencia', $grupo['id'])">{{ __('grupos.vigencia.editar') }}</x-boton>
+                                    <x-boton
+                                        variante="secundario"
+                                        accion="descargar_qr"
+                                        :href="$grupo['qr_descarga']"
+                                        download="qr-{{ $grupo['folio_codigo'] }}.svg"
+                                        class="tp-secondary-action"
+                                    />
+                                    <x-boton
+                                        variante="secundario"
+                                        accion="copiar_folio"
+                                        data-copiar="{{ $grupo['folio_codigo'] }}"
+                                        data-copiar-aviso="aviso-folio-copiado"
+                                        class="tp-secondary-action"
+                                    />
+                                @endif
                                 <x-boton variante="peligro" icono="trash" :href="route('panel.grupos.confirmar-eliminacion', $grupo['id'])">{{ __('grupos.eliminacion.eliminar_grupo') }}</x-boton>
                             </div>
                         </x-tarjeta>

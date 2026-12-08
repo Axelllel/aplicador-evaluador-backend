@@ -35,7 +35,7 @@
                 <p class="text-2xl font-semibold text-primario">{{ $vigente['plan']['nombre'] }}</p>
                 <p>{{ __('suscripcion.simulacion.detalle', ['grupos' => $vigente['plan']['max_grupos'], 'alumnos' => $vigente['plan']['max_alumnos'], 'preguntas' => $vigente['plan']['max_preguntas']]) }}</p>
                 <p class="text-sm text-texto-suave">
-                    {{ __('suscripcion.vigente.vigente_hasta', ['fecha' => \Carbon\CarbonImmutable::parse($vigente['pago']['fecha_fin_vigencia'])->format($formatoDeFecha)]) }}
+                    {{ __('suscripcion.vigente.vigente_hasta', ['fecha' => $finVigencia]) }}
                 </p>
             @endif
 

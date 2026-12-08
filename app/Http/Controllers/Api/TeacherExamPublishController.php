@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Api\Concerns\ModificaExamenBorrador;
 use App\Http\Controllers\Controller;
+use App\Support\VigenciaGrupo;
+use App\Support\PonderacionExamen;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -32,12 +34,12 @@ class TeacherExamPublishController extends Controller
             );
 
             $examen = DB::table('examen as e')
-                ->join('grupo as g', 'g.id', '=', 'e.grupo_id')
+                ->join('grupo_con_vigencia as g', 'g.id', '=', 'e.grupo_id')
                 ->where('e.id', $examenId)
                 ->where('g.docente_id', $docenteId)
                 ->first([
                     'e.id', 'e.nombre', 'e.publicado', 'e.grupo_id',
-                    'e.fecha_apertura', 'e.fecha_cierre', 'g.activo',
+                    'e.fecha_apertura', 'e.fecha_cierre', 'g.activo', 'g.vence_en',
                 ]);
 
             if (! $examen) {
@@ -61,6 +63,10 @@ class TeacherExamPublishController extends Controller
 
             if (! $examen->activo) {
                 return response()->json(['message' => 'El grupo esta inactivo.'], 403);
+            }
+
+            if (! VigenciaGrupo::permiteApertura($examen->fecha_apertura, $examen->vence_en)) {
+                return response()->json(['message' => __('grupos.vigencia.apertura_fuera')], 409);
             }
 
             // Mismas reglas de vigencia utilizadas por los controladores anteriores.
@@ -159,16 +165,16 @@ class TeacherExamPublishController extends Controller
                         ], 422);
                     }
                     $idsPreguntas[$pregunta->pregunta_id] = true;
-                    $ponderacionCentimos += (int) round((float) $pregunta->ponderacion * 100);
+                    $ponderacionCentimos += PonderacionExamen::centesimas($pregunta->ponderacion);
                 }
             }
 
             // Regla de composicion del backend: las ponderaciones de todas las
             // preguntas del examen suman 100.00%, independiente de la escala.
-            if ($ponderacionCentimos !== 10000) {
+            if ($ponderacionCentimos !== PonderacionExamen::TOTAL_CENTESIMAS) {
                 return response()->json([
                     'message' => 'La ponderacion total de las preguntas debe sumar 100.00%.',
-                    'details' => ['ponderacion_actual' => number_format($ponderacionCentimos / 100, 2, '.', '')],
+                    'details' => ['ponderacion_actual' => PonderacionExamen::porcentaje($ponderacionCentimos)],
                 ], 422);
             }
 

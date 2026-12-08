@@ -18,6 +18,7 @@ use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Validation\ValidationException;
 use PDO;
 use PDOException;
 use Tests\TestCase;
@@ -52,7 +53,8 @@ class AiDatabaseTest extends TestCase
             $this->admin->exec(str_replace('CREATE EXTENSION IF NOT EXISTS pgcrypto;', '', file_get_contents(base_path('supabase/migrations/20261025191750_estructura_base_datos.sql'))));
             foreach (['20261025194447_seguridad_roles.sql', '20261026213000_restringir_acceso_directo.sql',
                 '20261026214000_rls_docente_grupo_pregunta.sql', '20261026214500_rls_fase2_tablas_restantes.sql',
-                '20261030010000_flujo_examen_evaluacion.sql', '20261120130000_asistencia_ia_groq.sql', '20261123010000_control_tiempo_intentos.sql', '20261123030000_calificacion_en_segundo_plano.sql', '20261123050000_revocacion_sesiones_docente.sql', '20261124010000_calificacion_relacion_columnas.sql', '20261130010000_banco_compartido_examen_ia.sql'] as $file) {
+                '20261030010000_flujo_examen_evaluacion.sql', '20261120130000_asistencia_ia_groq.sql', '20261123010000_control_tiempo_intentos.sql', '20261123030000_calificacion_en_segundo_plano.sql', '20261123050000_revocacion_sesiones_docente.sql', '20261124010000_calificacion_relacion_columnas.sql', '20261130010000_banco_compartido_examen_ia.sql',
+                '20261206230000_vigencia_cursos.sql'] as $file) {
                 $sql = file_get_contents(base_path('supabase/migrations/'.$file));
                 if ($file === '20261025194447_seguridad_roles.sql' && $this->admin->query("SELECT 1 FROM pg_roles WHERE rolname='laravel_app'")->fetchColumn()) {
                     $sql = str_replace('CREATE ROLE laravel_app', 'ALTER ROLE laravel_app', $sql);
@@ -404,6 +406,20 @@ SELECT setval(pg_get_serial_sequence('public.apartado','id'),10); SELECT setval(
         $this->assertEquals(100, $this->admin->query('SELECT sum(ep.ponderacion) FROM public.examen_pregunta ep JOIN public.apartado a ON a.id=ep.apartado_id WHERE a.examen_id='.$id)->fetchColumn());
     }
 
+    public function test_una_clave_ausente_o_en_blanco_rechaza_el_alta_sin_dejar_un_borrador(): void
+    {
+        $this->crearBorradorIa();
+        $datos = array_replace($this->datosExamenIa(), ['nombre' => 'QA sin clave']);
+
+        foreach ([null, '', " \t "] as $claveVacia) {
+            config(['ai.key' => $claveVacia]);
+            $this->postJson('/api/v1/teacher/exams', $datos)->assertServiceUnavailable();
+        }
+
+        $this->assertSame(0, (int) $this->admin->query("SELECT count(*) FROM public.examen WHERE nombre = 'QA sin clave'")->fetchColumn());
+        $this->assertGroqCalls(0);
+    }
+
     public function test_genera_solo_con_grupo_propio_y_plan_con_cupo_antes_de_consumir_ia(): void
     {
         $datos = $this->datosExamenIa();
@@ -437,6 +453,62 @@ SELECT setval(pg_get_serial_sequence('public.apartado','id'),10); SELECT setval(
         $this->provider(output: ['preguntas' => [$question, $question]]);
         $this->postJson('/api/v1/teacher/exams/'.$id.'/generation/next')->assertStatus(502);
         $this->assertSame(1, (int) $this->admin->query('SELECT count(*) FROM public.pregunta')->fetchColumn());
+    }
+
+    public function test_ponderacion_ia_conserva_el_lote_tras_un_422_y_reparte_exactamente_cien_en_el_reintento(): void
+    {
+        $id = $this->crearBorradorIa(['opcion_multiple' => 1, 'relacion_columnas' => 0, 'abierta' => 2, 'programacion' => 0]);
+        $ruta = "/api/v1/teacher/exams/$id/generation/next";
+        $pesos = "SELECT ep.ponderacion FROM examen_pregunta ep JOIN apartado a ON a.id=ep.apartado_id WHERE a.examen_id=$id ORDER BY ep.id";
+        $this->provider(output: $this->questionsOutput());
+        $this->postJson($ruta)->assertOk()->assertJsonPath('data.creadas', 1);
+
+        $abierta = ['enunciado' => 'Explica qué es una variable.', 'respuesta_modelo' => 'Es un valor que puede cambiar.', 'opciones' => [], 'pares' => []];
+        $this->provider(output: ['preguntas' => [$abierta, array_replace($abierta, ['enunciado' => 'Explica qué es una constante.'])]]);
+        // Fallar tras la primera asignación nueva, cuando ya se redujo el peso anterior y se creó el apartado.
+        $fallar = true;
+        DB::listen(function ($consulta) use (&$fallar): void {
+            if ($fallar && str_starts_with($consulta->sql, 'insert into "examen_pregunta"')) {
+                $fallar = false;
+                throw ValidationException::withMessages(['ponderacion' => 'Rechazo del lote de prueba.']);
+            }
+        });
+        $this->postJson($ruta)->assertUnprocessable()->assertJsonValidationErrors('ponderacion');
+        $this->assertSame(1, (int) $this->admin->query("SELECT count(*) FROM apartado WHERE examen_id=$id")->fetchColumn());
+        $this->assertSame(['100.00'], $this->admin->query($pesos)->fetchAll(PDO::FETCH_COLUMN));
+        $this->assertSame(2, (int) $this->admin->query('SELECT count(*) FROM pregunta')->fetchColumn());
+        $this->getJson("/api/v1/teacher/exams/$id/generation")->assertOk()->assertJsonPath('data.creadas', 1);
+
+        // La misma conexión ve incluso los totales intermedios que luego confirmará la transacción.
+        $totales = [];
+        DB::listen(function ($consulta) use ($id, &$totales): void {
+            if (str_starts_with($consulta->sql, 'update "examen_pregunta"') || str_starts_with($consulta->sql, 'insert into "examen_pregunta"')) {
+                $totales[] = DB::table('examen_pregunta as ep')->join('apartado as a', 'a.id', '=', 'ep.apartado_id')
+                    ->where('a.examen_id', $id)->sum('ep.ponderacion');
+            }
+        });
+        $this->postJson($ruta)->assertOk()->assertJsonPath('data.estado', 'completo');
+        $this->postJson($ruta)->assertOk()->assertJsonPath('data.creadas', 3);
+        $this->assertSame(['33.34', '66.67', '100.00'], $totales);
+        $this->assertSame(['33.34', '33.33', '33.33'], $this->admin->query($pesos)->fetchAll(PDO::FETCH_COLUMN));
+        $this->assertGroqCalls(1);
+    }
+
+    public function test_un_cambio_de_ponderacion_durante_la_ia_conserva_la_edicion_y_permite_reintentar(): void
+    {
+        $id = $this->crearBorradorIa(['opcion_multiple' => 1, 'relacion_columnas' => 0, 'abierta' => 1, 'programacion' => 0]);
+        $ruta = "/api/v1/teacher/exams/$id/generation/next";
+        $this->provider(output: $this->questionsOutput());
+        $this->postJson($ruta)->assertOk();
+        $asignacion = (int) $this->admin->query("SELECT ep.id FROM examen_pregunta ep JOIN apartado a ON a.id=ep.apartado_id WHERE a.examen_id=$id")->fetchColumn();
+        $this->provider(output: ['preguntas' => [['enunciado' => 'Explica la diferencia entre suma y producto.', 'respuesta_modelo' => 'Son operaciones distintas.', 'opciones' => [], 'pares' => []]]],
+            during: fn () => $this->admin->exec("UPDATE examen_pregunta SET ponderacion=80.25 WHERE id=$asignacion"));
+        $this->postJson($ruta)->assertConflict();
+        $this->assertSame('80.25', $this->admin->query("SELECT ponderacion FROM examen_pregunta WHERE id=$asignacion")->fetchColumn());
+        $this->assertSame(2, (int) $this->admin->query('SELECT count(*) FROM pregunta')->fetchColumn());
+        $this->postJson($ruta)->assertOk()->assertJsonPath('data.estado', 'completo');
+        $this->assertSame('50.00', $this->admin->query("SELECT ponderacion FROM examen_pregunta WHERE id=$asignacion")->fetchColumn());
+        $this->assertGroqCalls(1);
     }
 
     private function datosExamenIa(): array

@@ -23,3 +23,5 @@ import './password-recovery';
 import './ai-exam';
 
 import './question-search';
+
+import './registro-docente';

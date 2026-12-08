@@ -61,7 +61,8 @@ SQL);
             $this->db->exec(str_replace('CREATE EXTENSION IF NOT EXISTS pgcrypto;', '', $base));
             foreach (['20261025194447_seguridad_roles.sql', '20261026213000_restringir_acceso_directo.sql',
                 '20261026214000_rls_docente_grupo_pregunta.sql', '20261026214500_rls_fase2_tablas_restantes.sql',
-                '20261109051000_pagos_referencias_externas.sql', '20261120120000_confirmar_pago_simulado.sql', '20261123050000_revocacion_sesiones_docente.sql'] as $migration) {
+                '20261109051000_pagos_referencias_externas.sql', '20261120120000_confirmar_pago_simulado.sql', '20261123050000_revocacion_sesiones_docente.sql',
+                '20261206230000_vigencia_cursos.sql', '20261207020000_reduccion_plan_al_vencimiento.sql'] as $migration) {
                 $sql = file_get_contents(base_path('supabase/migrations/'.$migration));
                 if ($migration === '20261025194447_seguridad_roles.sql' && $this->db->query("SELECT 1 FROM pg_roles WHERE rolname='laravel_app'")->fetchColumn()) {
                     $sql = str_replace('CREATE ROLE laravel_app', 'ALTER ROLE laravel_app', $sql);
@@ -148,14 +149,58 @@ SQL);
         $this->assertSame(0, (int) $this->db->query('SELECT count(*) FROM public.pago')->fetchColumn());
     }
 
+    public function test_a_current_plan_protects_each_capacity_and_allows_upgrades_and_receipt_retries(): void
+    {
+        $original = $this->pay(); // 3 grupos, 25 alumnos por grupo, 150 preguntas; uso real en cero.
+        foreach ([[2, 25, 150], [3, 20, 150], [3, 25, 100], [4, 30, 100]] as [$grupos, $alumnos, $preguntas]) {
+            $this->expectSqlState('P1005', fn () => $this->pay(groups: $grupos, students: $alumnos,
+                questions: $preguntas, operation: '44444444-4444-4444-8444-444444444444'));
+        }
+        $this->assertSame(1, (int) $this->db->query('SELECT count(*) FROM public.pago')->fetchColumn());
+        $upgrade = $this->pay(groups: 4, operation: '55555555-5555-4555-8555-555555555555');
+        $this->assertSame(4, $upgrade['grupos']);
+        $this->assertSame($original['pago_id'], $this->pay()['pago_id']);
+        $this->assertEquals($upgrade['paquete_id'], $this->db->query('SELECT paquete_id FROM public.docente')->fetchColumn());
+    }
+
+    public function test_a_smaller_plan_is_available_at_the_expiry_boundary(): void
+    {
+        $this->pay();
+        $this->db->beginTransaction();
+        try {
+            $this->db->exec("RESET ROLE; UPDATE public.pago SET fecha_inicio_vigencia=now()-interval '1 month',fecha_fin_vigencia=now(); SET ROLE laravel_app");
+            $receipt = $this->pay(groups: 1, students: 15, questions: 100, operation: '66666666-6666-4666-8666-666666666666');
+            $this->assertSame(1, $receipt['grupos']);
+            $this->assertSame(2, (int) $this->db->query('SELECT count(*) FROM public.pago')->fetchColumn());
+        } finally {
+            $this->db->rollBack();
+        }
+    }
+
+    public function test_an_expired_course_does_not_consume_capacity_when_renewing_the_plan(): void
+    {
+        $this->db->exec('RESET ROLE');
+        $this->db->exec("INSERT INTO public.grupo(docente_id,materia,folio_codigo,vence_en) VALUES
+            ('".self::TEACHER."','Vigente','CURSO1',NULL),
+            ('".self::TEACHER."','Terminado','CURSO2',now())");
+        $this->db->exec('SET ROLE laravel_app');
+        $this->assertSame(1, $this->pay(groups: 1)['grupos']);
+    }
+
     public function test_sql_price_matches_the_quote_for_every_supported_capacity(): void
     {
         $quote = new CotizacionPlanService;
         foreach (range(1, 10) as $groups) {
             foreach (CotizacionPlanService::ALUMNOS_POR_GRUPO as $students) {
                 foreach (CotizacionPlanService::PREGUNTAS as $questions) {
-                    $result = $this->pay(groups: $groups, students: $students, questions: $questions, operation: sprintf('44444444-4444-4444-8444-%012d', $groups * 10000 + $students * 100 + $questions));
-                    $this->assertSame($quote->centavos($groups, $students, $questions), (int) round($result['monto'] * 100));
+                    // Cada combinación se cotiza como primera compra del docente.
+                    $this->db->beginTransaction();
+                    try {
+                        $result = $this->pay(groups: $groups, students: $students, questions: $questions);
+                        $this->assertSame($quote->centavos($groups, $students, $questions), (int) round($result['monto'] * 100));
+                    } finally {
+                        $this->db->rollBack();
+                    }
                 }
             }
         }
@@ -224,6 +269,10 @@ SQL);
         $sql = file_get_contents(base_path('supabase/migrations/20261120120000_confirmar_pago_simulado.sql'));
         $this->db->exec($sql);
         $this->db->exec($sql);
+        $this->db->exec(file_get_contents(base_path('supabase/migrations/20261206230000_vigencia_cursos.sql')));
+        $regla = file_get_contents(base_path('supabase/migrations/20261207020000_reduccion_plan_al_vencimiento.sql'));
+        $this->db->exec($regla);
+        $this->db->exec($regla);
         $this->db->exec('SET ROLE laravel_app');
         $receipt = $this->pay();
         $this->assertSame(3, $receipt['grupos']);

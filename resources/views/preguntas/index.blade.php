@@ -26,8 +26,15 @@
     @include('preguntas.ia')
     <section aria-labelledby="titulo-lista-de-preguntas" class="tp-library" data-question-bank>
         <div class="tp-section-heading"><div><p class="tp-section-label">{{ __('workspace.bank.library') }}</p><h2 id="titulo-lista-de-preguntas">{{ __('preguntas.tabla.titulo') }}</h2><p>{{ __('workspace.bank.list_hint') }}</p></div><span class="tp-count" data-question-count>{{ $preguntas->total() }}</span></div>
-        <form method="GET" action="{{ route('panel.banco-de-preguntas') }}" class="tp-filterbar" data-question-search data-loading="{{ __('workspace.bank.searching') }}" data-error="{{ __('workspace.bank.search_error') }}">
-            <div class="tp-search"><x-campo-texto nombre="q" id="buscar-preguntas" :etiqueta="__('workspace.bank.search')" :valor="$busqueda" :placeholder="__('workspace.bank.search_hint')" maxlength="150" autocomplete="off" aria-controls="resultados-preguntas" /></div>
+        <form method="GET" action="{{ route('panel.banco-de-preguntas') }}" class="tp-filterbar" role="search" aria-label="{{ __('workspace.bank.topic_filters') }}" data-question-search data-loading="{{ __('workspace.bank.searching') }}" data-error="{{ __('workspace.bank.search_error') }}">
+            <div class="tp-search">
+                <x-campo-texto nombre="q" id="buscar-preguntas" :etiqueta="__('workspace.bank.search')" :valor="$busqueda" :placeholder="__('workspace.bank.search_hint')" list="temas-del-banco" maxlength="150" autocomplete="off" aria-controls="resultados-preguntas" />
+                <datalist id="temas-del-banco">
+                    @foreach ($temasSugeridos as $tema)
+                        <option value="{{ $tema }}"></option>
+                    @endforeach
+                </datalist>
+            </div>
             <x-campo-seleccion nombre="tipo" id="filtro-tipo" :etiqueta="__('preguntas.filtro.etiqueta')" :vacio="__('preguntas.filtro.todos')" :opciones="$tipos" :valor="(string) $tipoFiltrado" :error="''" />
             <x-boton type="submit" variante="secundario" accion="buscar" />
             <a class="tp-text-link" href="{{ route('panel.banco-de-preguntas') }}" data-question-clear>{{ __('workspace.clear') }}</a>

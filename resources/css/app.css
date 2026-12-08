@@ -512,6 +512,22 @@
 .tp-guest-workspace a.text-acento {color:var(--tp-blue);}
 .tp-registration-card button.bg-primario {background:var(--tp-blue);border-color:var(--tp-blue);}
 .tp-registration-card input[aria-invalid=true] {border-color:var(--color-error);}
+.tp-confirm-form, .tp-confirm-actions { display:grid; gap:1rem; }
+.tp-confirm-notice { margin-bottom:1.25rem; padding:.75rem 1rem; border-radius:.5rem; background:var(--tp-pale); }
+.tp-confirm-card a, .tp-duplicate-actions a { color:inherit; font-weight:600; text-decoration:underline; text-underline-offset:.2em; }
+.tp-confirm-actions { grid-template-columns:repeat(2,minmax(0,1fr)); gap:.75rem; margin-top:.25rem; }
+.tp-confirm-actions button { width:100%; }
+.tp-confirm-actions button.bg-primario { background:#245cbd; border-color:#245cbd; }
+.tp-confirm-actions button.bg-transparent { color:var(--tp-text); border-color:currentColor; }
+.tp-confirm-actions button.bg-transparent:hover { background:var(--tp-pale); }
+.tp-confirm-login { margin-top:1.25rem; padding-top:.75rem; border-top:1px solid var(--tp-border); display:flex; flex-direction:column; align-items:center; text-align:center; }
+.tp-confirm-login a, .tp-duplicate-actions a { display:inline-flex; min-height:44px; align-items:center; }
+.tp-confirm-login a { margin-inline:.25rem; }
+.tp-duplicate-actions { display:flex; flex-wrap:wrap; gap:.25rem 1rem; }
+@media (max-width:30rem) {
+    .tp-confirm-actions { grid-template-columns:1fr; }
+}
+
 
 .tp-payment-methods {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;}
 .tp-payment-method {display:flex;align-items:center;gap:12px;padding:16px;border:1px solid var(--tp-border);border-radius:12px;cursor:pointer;min-height:72px;}

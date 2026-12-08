@@ -43,6 +43,25 @@ return [
         'ayuda' => 'El folio se genera automáticamente.',
     ],
 
+    'vigencia' => [
+        'titulo' => 'Vigencia del curso',
+        'campo' => 'Último día de clase (opcional)',
+        'ayuda' => 'El grupo estará activo hasta el final de ese día, hora de :zona. Deja la fecha vacía para mantenerlo abierto.',
+        'efecto' => 'Al finalizar el curso se libera el cupo del plan. Se cierran las inscripciones y el inicio de exámenes. Los intentos ya iniciados conservan su plazo y las calificaciones siguen disponibles.',
+        'editar' => 'Cambiar vigencia',
+        'guardada' => 'La vigencia del curso se actualizó.',
+        'no_disponible' => 'El grupo ya no está disponible para cambiar su vigencia.',
+        'fecha' => 'Último día de clase',
+        'apertura_fuera' => 'La apertura del examen debe ser anterior al cierre del curso.',
+        'abierto' => 'Sin fecha de cierre',
+        'finalizado' => 'Finalizado',
+        'ver_finalizados' => 'Ver grupos finalizados',
+        'ver_activos' => 'Ver grupos activos',
+        'sin_activos' => 'No tienes grupos activos.',
+        'sin_finalizados' => 'Aún no tienes grupos finalizados.',
+        'finalizados' => 'Grupos finalizados',
+    ],
+
     'lista' => [
         'encabezado' => 'Tus grupos',
         'vacia' => 'Aún no tienes grupos. Crea el primero con el formulario de arriba.',

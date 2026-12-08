@@ -28,6 +28,22 @@ final class CotizacionPlanService
         'pregunta' => 8,
     ];
 
+    /** @return array{grupos: list<int>, alumnos: list<int>, preguntas: list<int>} */
+    public function opcionesPara(?array $planVigente): array
+    {
+        $opciones = [
+            'grupos' => range(1, self::MAX_GRUPOS),
+            'alumnos' => self::ALUMNOS_POR_GRUPO,
+            'preguntas' => self::PREGUNTAS,
+        ];
+        foreach ($opciones as $campo => $valores) {
+            $minimo = (int) ($planVigente['max_'.$campo] ?? 0);
+            $opciones[$campo] = array_values(array_filter($valores, fn (int $valor): bool => $valor >= $minimo));
+        }
+
+        return $opciones;
+    }
+
     public function centavos(int $grupos, int $alumnosPorGrupo, int $preguntas): int
     {
         $tarifas = self::TARIFAS_CENTAVOS;

@@ -12,7 +12,7 @@
     <p class="tp-registration-intro">{{ __('registro.descripcion') }}</p>
 
     <x-tarjeta class="tp-registration-card">
-        <form method="POST" action="{{ route('registro.store') }}" novalidate class="space-y-4" data-submit-message="{{ __('registro.estado_creando') }}">
+        <form method="POST" action="{{ route('registro.store') }}" class="space-y-4" data-submit-message="{{ __('registro.estado_creando') }}">
             @csrf
 
             <x-campo-texto
@@ -20,7 +20,8 @@
                 :etiqueta="__('registro.campos.nombre')"
                 :ayuda="__('registro.ayudas.nombre')"
                 maxlength="150"
-                pattern="[A-Za-zÁÉÍÓÚÜÑáéíóúüñ ]+"
+                pattern="(?:\p{L}\p{M}*)+(?: (?:\p{L}\p{M}*)+)*"
+                data-person-name minlength="2" required
                 autocomplete="name"
                 autofocus
             />
@@ -29,27 +30,36 @@
                 nombre="email"
                 tipo="email"
                 :etiqueta="__('registro.campos.email')"
-                autocomplete="email"
+                autocomplete="email" maxlength="150" required
             />
+
+            @if (session('registro_duplicado'))
+                <div class="tp-duplicate-actions">
+                    <a href="{{ route('login') }}">{{ __('registro.ir_a_iniciar_sesion') }}</a>
+                    <a href="{{ route('registro.confirmar') }}">{{ __('registro.confirmacion.confirmacion_pendiente') }}</a>
+                </div>
+            @endif
 
             <x-campo-texto
                 nombre="password"
                 tipo="password"
                 :etiqueta="__('registro.campos.password')"
                 :ayuda="__('registro.ayudas.password')"
-                autocomplete="new-password"
+                autocomplete="new-password" minlength="10" maxlength="200" required
             />
 
             <x-campo-texto
                 nombre="telefono"
                 tipo="tel"
                 :etiqueta="__('registro.campos.telefono')"
-                :ayuda="__('registro.ayudas.telefono')"
                 inputmode="numeric"
-                maxlength="15"
-                pattern="[0-9]{10,15}"
-                autocomplete="tel"
+                maxlength="10"
+                pattern="[0-9]{10}"
+                autocomplete="tel-national"
+                :title="__('registro.validacion.telefono')"
+                data-telefono-nacional
             />
+            <p id="aviso-telefono" role="status" class="empty:hidden text-sm text-error"></p>
 
             {{-- Botón principal abajo a la derecha (§6.16); ancho completo solo en pantallas pequeñas (§6.17). --}}
             <div class="flex justify-end">

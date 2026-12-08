@@ -26,6 +26,7 @@ return [
         'Se necesitan al menos dos opciones.' => 'Una pregunta de opción múltiple necesita al menos dos opciones.',
         'No se puede modificar un examen publicado.' => 'Este examen ya está publicado y no se puede modificar.',
         'No se puede modificar un examen con intentos.' => 'Este examen tiene intentos registrados y sus resultados están protegidos.',
+        'La apertura del examen debe ser anterior al cierre del curso.' => 'La apertura del examen debe ser anterior al cierre del curso.',
         'Grupo o suscripcion no disponible.' => 'El grupo está inactivo o tu suscripción no está vigente.',
         'El tipo de pregunta no coincide con el apartado.' => 'El tipo de la pregunta no coincide con el del apartado.',
         'El apartado ya tiene la cantidad configurada.' => 'Ese apartado ya tiene todas sus preguntas.',

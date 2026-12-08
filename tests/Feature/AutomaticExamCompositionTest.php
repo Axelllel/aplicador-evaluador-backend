@@ -37,11 +37,19 @@ class AutomaticExamCompositionTest extends TestCase
         config(['database.default' => 'sqlite', 'database.connections.sqlite.database' => ':memory:']);
         DB::purge('sqlite');
         // SQLite exercises controller persistence; PostgreSQL's existing shared lock remains in production.
-        if (! method_exists(DB::connection()->getPdo(), 'sqliteCreateFunction')) {
-            $this->markTestSkipped('PHP 8.5 retiró PDO::sqliteCreateFunction; estas pruebas se ejecutan con PHP 8.4 (Dockerfile).');
+        $conexion = DB::connection();
+        $pdo = $conexion->getPdo();
+        if (method_exists($pdo, 'sqliteCreateFunction')) {
+            $registrar = $pdo->sqliteCreateFunction(...);
+        } else {
+            // En PHP 8.5 el PDO genérico ya no expone las funciones del driver SQLite.
+            $pdo = new \Pdo\Sqlite('sqlite::memory:');
+            $conexion->setPdo($pdo);
+            $conexion->getSchemaBuilder()->enableForeignKeyConstraints();
+            $registrar = $pdo->createFunction(...);
         }
-        DB::connection()->getPdo()->sqliteCreateFunction('hashtextextended', fn ($key, $seed) => 1);
-        DB::connection()->getPdo()->sqliteCreateFunction('pg_advisory_xact_lock', fn ($key) => null);
+        $registrar('hashtextextended', fn ($key, $seed) => 1);
+        $registrar('pg_advisory_xact_lock', fn ($key) => null);
         Schema::create('docente', function (Blueprint $table): void {
             $table->string('id')->primary();
             $table->integer('paquete_id');
@@ -52,6 +60,7 @@ class AutomaticExamCompositionTest extends TestCase
             $table->string('docente_id');
             $table->boolean('activo');
         });
+        DB::statement('CREATE VIEW grupo_con_vigencia AS SELECT *, NULL AS vence_en FROM grupo');
         Schema::create('examen', function (Blueprint $table): void {
             $table->id();
             $table->integer('grupo_id');
@@ -222,6 +231,106 @@ class AutomaticExamCompositionTest extends TestCase
         $this->postJson(self::ADD, $this->question(1, '25.001'))->assertUnprocessable()->assertJsonValidationErrors('ponderacion');
         $this->postJson(self::ADD, $this->question(999, 100))->assertNotFound();
         $this->assertDatabaseCount('apartado', 0);
+    }
+
+    public function test_automatic_overflow_can_be_retried_without_creating_or_resizing_sections(): void
+    {
+        $this->postJson(self::ADD, $this->question(1, '99.99'))->assertCreated();
+        DB::table('apartado')->insert(['id' => 21, 'examen_id' => 1, 'tipo' => 'programacion', 'cantidad_preguntas' => 3]);
+
+        for ($intento = 0; $intento < 2; $intento++) {
+            $this->postJson(self::ADD, $this->question(2, '0.02'))->assertUnprocessable()
+                ->assertJsonValidationErrors('ponderacion')->assertJsonPath('errors.ponderacion.0', __('examenes.errores.tope_ponderacion', ['disponible' => '0.01']));
+        }
+        $this->assertDatabaseCount('examen_pregunta', 1);
+        $this->assertDatabaseCount('apartado', 2);
+        $this->assertDatabaseHas('apartado', ['id' => 21, 'cantidad_preguntas' => 3]);
+        $this->assertDatabaseMissing('apartado', ['tipo' => 'opcion_multiple']);
+
+        $this->postJson(self::ADD, $this->question(2, '0.01'))->assertCreated();
+        $this->postJson(self::ADD, $this->question(2, '0.01'))->assertConflict();
+        $this->postJson(self::ADD, $this->question(3, '0.01'))->assertUnprocessable()
+            ->assertJsonPath('errors.ponderacion.0', __('examenes.errores.tope_ponderacion', ['disponible' => '0.00']));
+        $this->assertDatabaseCount('examen_pregunta', 2);
+        $this->postJson(self::PUBLISH, ['composicion_automatica' => true])->assertOk();
+    }
+
+    public function test_manual_section_uses_the_balance_of_the_whole_exam(): void
+    {
+        $this->postJson(self::ADD, $this->question(1, '66.67'))->assertCreated();
+        $secciones = '/api/v1/teacher/exams/1/sections';
+        $id = $this->postJson($secciones, ['tipo' => 'opcion_multiple', 'cantidad_preguntas' => 1])->assertCreated()->json('data.id');
+        $ruta = "$secciones/$id/questions";
+
+        $this->postJson($ruta, $this->question(2, '33.34'))->assertUnprocessable()->assertJsonValidationErrors('ponderacion');
+        $this->assertDatabaseMissing('examen_pregunta', ['apartado_id' => $id]);
+        $this->assertDatabaseHas('apartado', ['id' => $id, 'cantidad_preguntas' => 1]);
+        $this->postJson($ruta, $this->question(2, '33.33'))->assertCreated();
+        $this->postJson(self::PUBLISH)->assertOk();
+    }
+
+    public function test_weight_replacement_excludes_only_its_assignment_and_is_repeatable(): void
+    {
+        $otra = (array) DB::table('examen')->where('id', 1)->first();
+        DB::table('examen')->insert(array_replace($otra, ['id' => 2]));
+        $ajena = $this->postJson('/api/v1/teacher/exams/2/questions', $this->question(1, 100))->assertCreated()->json('data.examen_pregunta_id');
+        $id = $this->postJson(self::ADD, $this->question(1, '39.99'))->assertCreated()->json('data.examen_pregunta_id');
+        $this->postJson(self::ADD, $this->question(2, '60.00'))->assertCreated();
+        $ruta = self::ADD."/$id/weight";
+
+        $this->patchJson(self::ADD."/$ajena/weight", ['ponderacion' => 100])->assertNotFound();
+        foreach (['0', '40.001', '40.01'] as $invalida) {
+            $this->patchJson($ruta, ['ponderacion' => $invalida])->assertUnprocessable()->assertJsonValidationErrors('ponderacion');
+        }
+        $this->assertDatabaseHas('examen_pregunta', ['id' => $id, 'ponderacion' => '39.99']);
+        $this->patchJson($ruta, ['ponderacion' => '40.00'])->assertOk();
+        $this->patchJson($ruta, ['ponderacion' => '40.00'])->assertOk();
+        $this->patchJson($ruta, ['ponderacion' => '39.99'])->assertOk();
+        $this->postJson(self::ADD, $this->question(3, '.01'))->assertCreated();
+        $this->postJson(self::PUBLISH, ['composicion_automatica' => true])->assertOk();
+        $this->assertDatabaseHas('examen_pregunta', ['id' => $ajena, 'ponderacion' => 100]);
+    }
+
+    public function test_legacy_overweight_draft_allows_only_strict_reductions_until_it_can_be_published(): void
+    {
+        $rutas = [];
+        foreach ([1 => 20, 2 => 30, 3 => 50] as $pregunta => $peso) {
+            $id = $this->postJson(self::ADD, $this->question($pregunta, $peso))->assertCreated()->json('data.examen_pregunta_id');
+            $rutas[] = self::ADD."/$id/weight";
+        }
+        DB::table('examen_pregunta')->update(['ponderacion' => 80]); // Borrador anterior al tope: 240 %.
+        DB::table('pregunta')->insert(['id' => 4, 'docente_id' => self::TEACHER, 'tipo' => 'programacion', 'enunciado' => 'Ejercicio', 'respuesta_modelo' => 'Solución']);
+
+        $this->postJson(self::ADD, $this->question(4, '0.01'))->assertUnprocessable()->assertJsonValidationErrors('ponderacion');
+        $this->assertDatabaseCount('apartado', 2);
+        $this->patchJson($rutas[0], ['ponderacion' => '79.99'])->assertOk();
+        foreach (['79.99', '80.00'] as $peso) {
+            $this->patchJson($rutas[0], ['ponderacion' => $peso])->assertUnprocessable()
+                ->assertJsonPath('errors.ponderacion.0', __('examenes.composicion.solo_reduccion', ['valor' => '79.99']));
+        }
+        $this->postJson(self::PUBLISH)->assertUnprocessable()->assertJsonPath('details.ponderacion_actual', '239.99');
+        $this->patchJson($rutas[0], ['ponderacion' => 20])->assertOk();
+        $this->patchJson($rutas[1], ['ponderacion' => 20])->assertOk(); // Las otras dos aún sumaban 100.
+        $this->patchJson($rutas[2], ['ponderacion' => '60.01'])->assertOk();
+        $this->postJson(self::PUBLISH)->assertUnprocessable()->assertJsonPath('details.ponderacion_actual', '100.01');
+        $this->patchJson($rutas[2], ['ponderacion' => '60.00'])->assertOk();
+        $this->postJson(self::PUBLISH)->assertOk();
+        $this->patchJson($rutas[2], ['ponderacion' => 50])->assertConflict();
+        $this->assertDatabaseHas('examen_pregunta', ['pregunta_id' => 3, 'ponderacion' => 60]);
+    }
+
+    public function test_a_minimum_weight_and_an_exam_with_attempts_remain_protected_during_repair(): void
+    {
+        $minima = $this->postJson(self::ADD, $this->question(1, '0.01'))->assertCreated()->json('data.examen_pregunta_id');
+        $otra = $this->postJson(self::ADD, $this->question(2, '99.99'))->assertCreated()->json('data.examen_pregunta_id');
+        DB::table('examen_pregunta')->where('id', $otra)->update(['ponderacion' => 100]);
+        $this->patchJson(self::ADD."/$minima/weight", ['ponderacion' => '0.01'])->assertUnprocessable()
+            ->assertJsonPath('errors.ponderacion.0', __('examenes.composicion.ya_minima'));
+
+        DB::table('intento_examen')->insert(['examen_id' => 1]);
+        $this->patchJson(self::ADD."/$otra/weight", ['ponderacion' => '99.99'])->assertConflict();
+        $this->assertDatabaseHas('examen_pregunta', ['id' => $otra, 'ponderacion' => 100]);
+        $this->assertDatabaseHas('examen_pregunta', ['id' => $minima, 'ponderacion' => '0.01']);
     }
 
     private function question(int $id, int|string $weight): array

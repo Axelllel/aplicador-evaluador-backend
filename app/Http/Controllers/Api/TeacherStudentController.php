@@ -55,7 +55,7 @@ class TeacherStudentController extends Controller
     public function authorization(Request $request, int $examenId, int $alumnoId): JsonResponse
     {
         $uid = (string) $request->user()->getAuthIdentifier();
-        $examen = DB::table('examen as e')->join('grupo as g', 'g.id', '=', 'e.grupo_id')
+        $examen = DB::table('examen as e')->join('grupo_con_vigencia as g', 'g.id', '=', 'e.grupo_id')
             ->where('e.id', $examenId)->where('g.docente_id', $uid)
             ->where('g.activo', true)->where('e.publicado', true)
             ->first(['e.id', 'e.grupo_id', 'e.fecha_cierre']);

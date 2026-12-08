@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
@@ -26,6 +27,8 @@ class RegistroValidacionTest extends TestCase
         $this->withoutVite();
         config(['services.supabase.url' => 'https://auth.example.test', 'services.supabase.key' => 'public-test-key']);
         Http::preventStrayRequests();
+        DB::shouldReceive('transaction')->andReturnUsing(fn ($operacion) => $operacion())->byDefault();
+        DB::shouldReceive('scalar')->with('SELECT public.fn_correo_registrado_para_alta(?)', \Mockery::type('array'))->andReturn(false)->byDefault();
     }
 
     /**
@@ -112,6 +115,8 @@ class RegistroValidacionTest extends TestCase
             'con espacios' => ['55 1234 5678'],
             'con signo más' => ['+525512345678'],
             'nueve dígitos' => ['551234567'],
+            'once dígitos' => ['55123456789'],
+            'quince dígitos' => ['521551234567890'],
             'dieciséis dígitos' => ['5512345678901234'],
             'mezcla' => ['55123abc78'],
         ];
@@ -134,7 +139,7 @@ class RegistroValidacionTest extends TestCase
     {
         return [
             'diez dígitos' => ['5512345678'],
-            'quince dígitos' => ['521551234567890'],
+            'cero inicial' => ['0123456789'],
             'vacío' => [''],
         ];
     }
@@ -143,6 +148,6 @@ class RegistroValidacionTest extends TestCase
     {
         $respuesta = $this->postJson('/api/v1/auth/register', $this->datos(['telefono' => 'abc']));
 
-        $this->assertSame('El teléfono debe tener solo números, entre 10 y 15 dígitos.', $respuesta->json('errors.telefono.0'));
+        $this->assertSame('Escribe los 10 dígitos del teléfono, incluida la lada.', $respuesta->json('errors.telefono.0'));
     }
 }

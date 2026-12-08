@@ -46,6 +46,10 @@ class TeacherBillingController extends Controller
             $datos = DB::transaction(fn (): array => $simulador->confirmar($request->validated()));
         } catch (QueryException $exception) {
             $code = $exception->errorInfo[0] ?? $exception->getCode();
+            if ($code === 'P1005') {
+                return response()->json(['code' => 'PLAN_REDUCTION_LOCKED', 'message' => __('suscripcion.cotizacion.reduccion_bloqueada')], 409);
+            }
+
             [$message, $status] = match ($code) {
                 'P1001' => ['Docente no disponible.', 403],
                 'P1002' => ['Revisa la capacidad y los datos de pago.', 422],

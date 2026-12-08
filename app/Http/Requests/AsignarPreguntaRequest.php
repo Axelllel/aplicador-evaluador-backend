@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests;
 
+use App\Support\PonderacionExamen;
 use Illuminate\Foundation\Http\FormRequest;
 
 /**
@@ -40,7 +41,7 @@ class AsignarPreguntaRequest extends FormRequest
             'apartado_id' => ['nullable', 'integer', 'min:1'],
             'pregunta_id' => ['required', 'integer', 'min:1'],
             'tiempo_segundos' => ['required', 'integer', 'min:1', 'max:7200'],
-            'ponderacion' => ['required', 'numeric', 'gt:0', 'lte:100', 'decimal:0,2'],
+            'ponderacion' => PonderacionExamen::REGLAS,
         ];
     }
 }

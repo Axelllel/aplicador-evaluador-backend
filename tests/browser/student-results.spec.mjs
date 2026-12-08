@@ -29,6 +29,22 @@ test('el alumno revisa sus respuestas, relaciones y puntajes sin ejecutar conten
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
+for (const [escala, maximo, decimal] of [['0-10', 10, 8.55], ['0-100', 100, 85.51]]) {
+    test(`muestra el decimal y el cero publicados en escala ${escala}`, async ({page}) => {
+        let calificacion = decimal;
+        await page.route('**/alumno/api/resultado?*', route => route.fulfill({
+            json: {data: {calificacion, escala, estado: 'final', calificadas: 1, total_preguntas: 1}},
+        }));
+        for (const nota of [decimal, 0]) {
+            calificacion = nota;
+            await page.goto('/qa-student-results.html');
+            await expect(page.locator('#bbb-result-score')).toBeVisible();
+            await expect(page.locator('#bbb-result-score-val')).toHaveText(String(nota));
+            await expect(page.locator('#bbb-score-scale')).toHaveText(`/ ${maximo}`);
+        }
+    });
+}
+
 test('un resultado oculto no muestra respuestas ni puntajes y una versión antigua explica la falta de detalle', async ({page}) => {
     await page.route('**/alumno/api/resultado?*', route => route.fulfill({json: {data: {estado:'pendiente', calificadas:1, total_preguntas:1, preguntas:[{tipo:'abierta',enunciado:'Pregunta'}]}}}));
     await page.goto('/qa-student-results.html');

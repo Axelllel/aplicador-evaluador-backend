@@ -4,7 +4,9 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\ConfirmarRetiroRequest;
+use App\Http\Requests\GrupoRequest;
 use App\Services\GestionGruposService;
+use App\Support\VigenciaGrupo;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -28,21 +30,44 @@ class TeacherGroupController extends Controller
         // El mismo middleware mantiene app.docente_id durante la peticion.
         $docenteId = $request->user()->getAuthIdentifier();
 
-        $grupos = DB::table('grupo')
-            ->select(['id', 'materia', 'folio_codigo', 'activo'])
+        $grupos = DB::table('grupo_con_vigencia')
+            ->select(['id', 'materia', 'folio_codigo', 'activo', 'vence_en'])
             ->where('docente_id', $docenteId)
             ->orderBy('id')
-            ->get();
+            ->get()->map(fn (object $grupo): array => $this->datosGrupo($grupo));
 
         return response()->json(['data' => $grupos]);
     }
 
-    public function store(Request $request): JsonResponse
+    private function datosGrupo(object $grupo): array
+    {
+        return [
+            'id' => (int) $grupo->id, 'materia' => $grupo->materia,
+            'folio_codigo' => $grupo->folio_codigo, 'activo' => (bool) $grupo->activo,
+            'fecha_fin' => VigenciaGrupo::ultimoDia($grupo->vence_en),
+            'fecha_fin_minima' => VigenciaGrupo::hoy(),
+        ];
+    }
+
+    public function updateExpiry(GrupoRequest $request, int $grupoId): JsonResponse
+    {
+        $venceEn = VigenciaGrupo::venceEn($request->validated('fecha_fin'));
+
+        $grupo = DB::selectOne(
+            'UPDATE grupo_con_vigencia SET vence_en = ? WHERE id = ? AND docente_id = ? AND activo
+             RETURNING id, materia, folio_codigo, activo, vence_en',
+            [$venceEn, $grupoId, $request->user()->getAuthIdentifier()], false,
+        );
+
+        return $grupo === null
+            ? response()->json(['message' => __('grupos.vigencia.no_disponible')], 404)
+            : response()->json(['data' => $this->datosGrupo($grupo)]);
+    }
+
+    public function store(GrupoRequest $request): JsonResponse
     {
         // No admitir docente_id, folio_codigo ni activo desde el cliente.
-        $datos = $request->validate([
-            'materia' => ['required', 'string', 'min:2', 'max:150'],
-        ]);
+        $datos = $request->validated();
 
         $docenteId = $request->user()->getAuthIdentifier();
 
@@ -98,7 +123,7 @@ class TeacherGroupController extends Controller
                 ], 403);
             }
 
-            $usoActual = DB::table('grupo')
+            $usoActual = DB::table('grupo_con_vigencia')
                 ->where('docente_id', $docenteId)
                 ->where('activo', true)
                 ->count();
@@ -123,6 +148,7 @@ class TeacherGroupController extends Controller
                 'materia' => $datos['materia'],
                 'folio_codigo' => $folio,
                 'activo' => true,
+                'vence_en' => VigenciaGrupo::venceEn($datos['fecha_fin'] ?? null),
             ]);
 
             return response()->json([
@@ -131,6 +157,8 @@ class TeacherGroupController extends Controller
                     'materia' => $datos['materia'],
                     'folio_codigo' => $folio,
                     'activo' => true,
+                    'fecha_fin' => $datos['fecha_fin'] ?? null,
+                    'fecha_fin_minima' => VigenciaGrupo::hoy(),
                 ],
             ], 201);
         });

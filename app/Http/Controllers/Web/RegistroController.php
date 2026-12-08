@@ -19,6 +19,7 @@ use App\Http\Requests\RegistroRequest;
 use App\Services\PanelApiService;
 use App\Services\SesionPanelService;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 /**
@@ -56,7 +57,7 @@ class RegistroController extends Controller
                 $estado = 'pending';
             }
 
-            return redirect()->route('login')->with('registro_estado', [
+            return redirect()->route($estado === 'confirmation_required' ? 'registro.confirmar' : 'login')->with('registro_estado', [
                 'estado' => $estado,
                 'correo_solicitado' => $respuesta->dato('confirmation_email_requested') === true,
             ])->withInput(['email' => $solicitud->validated('email')]);
@@ -65,8 +66,43 @@ class RegistroController extends Controller
         $vuelta = redirect()->route('registro')->withInput($solicitud->only(['nombre', 'email', 'telefono']));
 
         return match (true) {
+            ($respuesta->cuerpo['code'] ?? '') === 'EMAIL_ALREADY_REGISTERED' =>
+                $vuelta->withErrors(['email' => __('registro.validacion.correo_registrado')])->with('registro_duplicado', true),
             $respuesta->esDeValidacion() && $respuesta->errores() !== [] => $vuelta->withErrors($respuesta->errores()),
             $respuesta->esDeValidacion() => $vuelta->with('error', __('registro.no_posible')),
+            $respuesta->esDemasiadasPeticiones() => $vuelta->with('aviso', __('mensajes.aviso.demasiados_intentos')),
+            default => $vuelta->with('error', __('mensajes.error.servicio')),
+        };
+    }
+
+    public function confirmar(Request $solicitud): RedirectResponse
+    {
+        $datos = $solicitud->validate([
+            'email' => ['required', 'email', 'max:150'],
+            'codigo' => ['required', 'string', 'regex:/^[0-9]{6}$/D'],
+        ], ['codigo.regex' => __('registro.confirmacion.formato')]);
+        $respuesta = $this->api->publico('/auth/confirm', $datos);
+        if ($respuesta->exitosa()) {
+            return redirect()->route('login')->onlyInput('email')->with('exito', __('registro.confirmacion.confirmado'));
+        }
+
+        $vuelta = redirect()->route('registro.confirmar')->onlyInput('email');
+
+        return match (true) {
+            $respuesta->esDemasiadasPeticiones() => $vuelta->with('aviso', __('mensajes.aviso.demasiados_intentos')),
+            $respuesta->esDeValidacion() => $vuelta->withErrors(['codigo' => __('registro.confirmacion.invalido')]),
+            default => $vuelta->with('error', __('mensajes.error.servicio')),
+        };
+    }
+
+    public function reenviar(Request $solicitud): RedirectResponse
+    {
+        $datos = $solicitud->validate(['email' => ['required', 'email', 'max:150']]);
+        $respuesta = $this->api->publico('/auth/resend', $datos);
+        $vuelta = redirect()->route('registro.confirmar')->onlyInput('email');
+
+        return match (true) {
+            $respuesta->exitosa() => $vuelta->with('registro_reenvio', true),
             $respuesta->esDemasiadasPeticiones() => $vuelta->with('aviso', __('mensajes.aviso.demasiados_intentos')),
             default => $vuelta->with('error', __('mensajes.error.servicio')),
         };

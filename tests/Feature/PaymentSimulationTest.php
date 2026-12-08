@@ -46,6 +46,7 @@ class PaymentSimulationTest extends TestCase
     {
         $this->prepararPanel();
         $this->conSesionDelPanel();
+        $this->prepararLecturas(['pagos' => []]);
         $this->withSession(['_old_input' => ['numero_tarjeta' => '4242424242424242', 'cvv' => '123']])
             ->get('/suscripcion/planes/pago?grupos=3&alumnos=25&preguntas=150')
             ->assertOk()->assertSee('Activar plan')->assertDontSee('Simular y activar mi plan')->assertSee('Transferencia SPEI')
