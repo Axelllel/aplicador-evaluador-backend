@@ -14,6 +14,10 @@ use Illuminate\Support\ViewErrorBag;
 require getcwd().'/vendor/autoload.php';
 $app = require getcwd().'/bootstrap/app.php';
 $app->make(Kernel::class)->bootstrap();
+set_exception_handler(static function (Throwable $error): never {
+    fwrite(STDERR, $error->getMessage().PHP_EOL);
+    exit(1);
+});
 URL::forceRootUrl('http://127.0.0.1:8899');
 $student = ['alumno_id' => 14, 'grupo_id' => 1, 'nombre' => 'Alumno de prueba', 'materia' => 'Curso de historia'];
 $attempt = ['intento_id' => 1, 'examen_id' => 1, 'fecha_inicio' => date('c')];
@@ -24,6 +28,7 @@ foreach (['student.exam' => 'qa-exam', 'auth.login' => 'qa-login', 'auth.perfile
 }
 
 file_put_contents('public/qa-payment.html', view('suscripcion.pago', [
+    'planVigente' => false,
     'grupos' => 3, 'alumnos' => 25, 'preguntas' => 150, 'precioCentavos' => 18100,
     'operacionId' => '11111111-1111-4111-8111-111111111111', 'errors' => $errors,
 ])->render());
